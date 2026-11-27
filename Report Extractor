@@ -1,0 +1,1725 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>P&L Extractor</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;color:inherit}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px;padding:10px;background:#fff;color:#000;display:flex;flex-direction:column;height:100vh;overflow:hidden}
+.toolbar{display:flex;gap:6px;margin-bottom:10px;align-items:center;flex-wrap:wrap;position:relative}
+.btn{padding:6px 14px;border:none;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600;white-space:nowrap}
+.b1{background:#1a73e8;color:#fff}.b1:hover{background:#1557b0}
+.b5{background:#c62828;color:#fff}.b5:hover{background:#b71c1c}
+.b8{background:#9c27b0;color:#fff}.b8:hover{background:#7b1fa2}
+.btn.ghost{background:#f2f4f7;color:#333}.btn.ghost:hover{background:#e8ebef}
+.seg{display:inline-flex;border:1px solid #ccc;border-radius:6px;overflow:hidden}
+.seg button{border:none;background:#fff;padding:6px 12px;cursor:pointer;font-size:12px}
+.seg button.on{background:#1a73e8;color:#fff}
+/* 滚动容器占满面板宽度：滚动条固定在面板右边缘，表格本身仍按内容收紧（width:auto） */
+.preview{overflow:auto;display:none;flex:1 1 auto;min-height:120px;width:calc(100% - 32px);margin:14px 16px;scrollbar-width:thin;scrollbar-color:#c4c9d0 transparent}
+.preview::-webkit-scrollbar{width:8px;height:8px}
+.preview::-webkit-scrollbar-thumb{background:#c4c9d0;border-radius:4px}
+.preview::-webkit-scrollbar-thumb:hover{background:#aab0b8}
+.preview::-webkit-scrollbar-track,.preview::-webkit-scrollbar-corner{background:transparent}
+.preview *{color:#000!important}
+/* ===== 通用弹窗（fixed，不占报表布局） ===== */
+.pop-mask{position:fixed;inset:0;background:rgba(0,0,0,.28);z-index:9999;display:none;align-items:center;justify-content:center;padding:16px}
+.dlg{background:#fff;border:1px solid #d5d5d5;border-radius:10px;width:min(560px,94vw);max-height:86vh;display:flex;flex-direction:column;box-shadow:0 10px 36px rgba(0,0,0,.22)}
+.dlg.wide{width:min(920px,96vw)}
+.dlg-head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid #e5e5e5;font-weight:700;font-size:14px}
+.dlg-close{border:none;background:transparent;font-size:16px;cursor:pointer;color:#666;padding:2px 6px;line-height:1}
+.dlg-close:hover{color:#000}
+.dlg-body{padding:12px 16px;overflow:auto;flex:1}
+.dlg-foot{display:flex;gap:8px;align-items:center;padding:10px 16px;border-top:1px solid #e5e5e5}
+/* ===== 辅助项明细弹窗 ===== */
+.exp-tip{font-size:11px;color:#888;margin-bottom:10px;line-height:1.5}
+.exp-group{border:1px solid #e8e8e8;border-radius:7px;margin-bottom:8px;overflow:hidden}
+.exp-ghead{display:flex;align-items:center;gap:7px;padding:7px 10px;background:#f7f9fb;font-size:12px;font-weight:600}
+.exp-ghead input{margin:0;cursor:pointer}
+.exp-ghead .cnt{font-size:10px;color:#888;font-weight:400;background:#eaeaea;border-radius:9px;padding:1px 6px}
+.exp-list{padding:2px 6px 6px;display:flex;flex-direction:column;gap:1px}
+.exp-item{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:5px;cursor:pointer;font-size:12px}
+.exp-item:hover{background:#f5f8fc}
+.exp-item input{margin:0;cursor:pointer}
+.exp-item .nm{flex:1;user-select:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.exp-item .cnt{font-size:11px;color:#888;background:#f0f0f0;border-radius:10px;padding:1px 7px}
+.exp-item .amt{font-size:11px;color:#1565c0;font-variant-numeric:tabular-nums;min-width:90px;text-align:right}
+.exp-empty{color:#999;font-size:12px;padding:24px;text-align:center}
+/* ===== 样式设置弹窗 ===== */
+.rule{display:flex;align-items:center;gap:10px;margin-bottom:7px;font-size:12px;flex-wrap:wrap}
+.rule label{min-width:84px;font-weight:600}
+.rule select{height:24px;border:1px solid #ccc;border-radius:4px;font-size:11px;background:#fff}
+.rule .seg{margin-left:0}
+/* ===== HTML / 日志弹窗 ===== */
+#htmlArea{width:100%;height:56vh;min-height:260px;font-family:Consolas,monospace;font-size:11px;border:1px solid #ccc;border-radius:4px;padding:8px;resize:vertical;background:#1e1e1e;color:#d4d4d4}
+#log{padding:8px 10px;background:#f8f9fa;border:1px solid #e0e0e0;border-radius:4px;font-size:11px;height:60vh;min-height:260px;overflow:auto;white-space:pre-wrap;color:#333!important;font-family:Consolas,monospace}
+/* ===== 导出下拉（按钮旁） ===== */
+.pop-anchor{position:relative}
+.pop-menu{position:absolute;top:calc(100% + 4px);left:0;min-width:186px;background:#fff;border:1px solid #d5d5d5;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.16);padding:4px;z-index:500;display:none;flex-direction:column}
+.pop-menu button{border:none;background:transparent;text-align:left;padding:8px 10px;font-size:12px;cursor:pointer;border-radius:5px;font-weight:400}
+.pop-menu button:hover{background:#f2f6fc}
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <button class="btn b1" onclick="doExtract()">📥 提取数据</button>
+  <button class="btn" id="btnExp" style="background:#1565c0;color:#fff" onclick="openExp()">🔽 辅助项明细</button>
+  <button class="btn" style="background:#00897b;color:#fff" onclick="openStyle()">🎨 样式设置</button>
+  <button class="btn b8" onclick="showHTML()">📋 查看HTML</button>
+  <button class="btn ghost" onclick="openLog()">🔍 日志</button>
+  <div class="pop-anchor">
+    <button class="btn b5" onclick="toggleExport(event)">📤 导出 ▾</button>
+    <div class="pop-menu" id="expMenu">
+      <button onclick="closeMenus();copyFromPreview()">📋 复制（保留格式）</button>
+      <button onclick="closeMenus();doExport()">📊 Excel（.xlsx）</button>
+      <button onclick="closeMenus();openPrintPreview()">🖨️ 打印预览</button>
+      <button onclick="closeMenus();doPrintPDF()">📄 PDF（打印 / 另存为）</button>
+    </div>
+  </div>
+</div>
+
+<div class="preview" id="pv"></div>
+
+
+
+<!-- ===== 辅助项明细：按主数据类型分组 + 科目 ===== -->
+<div id="expMask" class="pop-mask" onclick="if(event.target===this)closeExp()">
+  <div class="dlg" style="width:min(640px,94vw)">
+    <div class="dlg-head">
+      <span>🔽 辅助项明细</span>
+      <button class="dlg-close" onclick="closeExp()" title="关闭">✕</button>
+    </div>
+    <div class="dlg-body">
+      <div class="exp-tip">分组 = Manager 主数据类型（按科目 key 精确匹配，每个科目只进一个组）。勾选分组标题＝全选该组科目，勾选单个科目＝展开其辅助项余额，勾选后即时生效（报表在弹窗后同步更新）；逐笔明细账已自动排除。</div>
+      <div id="expGroups"></div>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn ghost" style="padding:5px 12px;font-size:12px" onclick="expAll(true)">全选科目</button>
+      <button class="btn ghost" style="padding:5px 12px;font-size:12px" onclick="expAll(false)">全不选科目</button>
+      <button class="btn ghost" style="padding:5px 12px;font-size:12px;color:#c62828" onclick="clearExpansion()">清除展开</button>
+      <span style="flex:1"></span>
+      <button class="btn b1" style="padding:5px 16px;font-size:12px" onclick="closeExp()">完成</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 样式设置 ===== -->
+<div id="styleMask" class="pop-mask" onclick="if(event.target===this)closeStyle()">
+  <div class="dlg" style="width:min(680px,94vw)">
+    <div class="dlg-head">
+      <span>🎨 样式设置</span>
+      <button class="dlg-close" onclick="closeStyle()" title="关闭">✕</button>
+    </div>
+    <div class="dlg-body">
+      <div class="rule"><label>视图模式</label><span class="seg" id="viewSeg">
+        <button id="vDetail" class="on" onclick="setView('detail')">明细(借/贷)</button>
+        <button id="vNet" onclick="setView('net')">净额</button>
+      </span></div>
+      <div style="border:1px solid #e6e9ee;border-radius:7px;padding:8px 10px;margin:2px 0 12px;background:#fafbfc">
+        <div style="font-weight:600;font-size:12px;margin-bottom:3px">当前识别结果 <span id="kindTotal" style="color:#888;font-weight:400">（0 行）</span></div>
+        <div id="kindList" style="font-size:11px;line-height:1.75;color:#444"></div>
+        <div style="font-size:10px;color:#999;line-height:1.6;margin-top:4px">识别规则：标题行＝表头（Item / 月份 / 借贷列）；非明细科目行＝Assets 等分组标题；明细科目行＝报表普通科目；辅助项明细行＝穿透出的客商行及其小计；合计行＝Total — xxx 分组小计；汇总行＝Total assets 等特征行（科目列上下有横线）。报表抬头保持原生样式，币种行由 API 自动附加。</div>
+      </div>
+      <div class="rule"><label>标题行</label><span><input type="checkbox" id="gB" checked onchange="onCfg()"> 加粗</span><span><input type="checkbox" id="gU" onchange="onCfg()"> 下划线</span><span>背景 <select id="gC" onchange="onCfg()"><option value="#f0f4f8">淡灰</option><option value="#e8f0fe">淡蓝</option><option value="#e8f5e9">淡绿</option><option value="#fff3e0">淡橙</option><option value="#1a3a5c">深蓝</option><option value="">无色</option></select></span><span>字体 <select id="gF" onchange="onCfg()"><option value="">黑色</option><option value="#333333">深灰</option><option value="#a62b2b">砖红</option><option value="#2b6096">深蓝</option><option value="#2f7040">苔绿</option><option value="#6b3a94">深紫</option><option value="#8f5326">赭棕</option><option value="#1f6b66">墨青</option></select></span></div>
+      <div class="rule"><label>非明细科目行</label><span><input type="checkbox" id="hB" onchange="onCfg()"> 加粗</span><span><input type="checkbox" id="hU" onchange="onCfg()"> 下划线</span><span>背景 <select id="hC" onchange="onCfg()"><option value="">无色</option><option value="#f0f4f8">淡灰</option><option value="#e6f4ea">淡绿</option><option value="#e8f0fe">淡蓝</option></select></span><span>字体 <select id="hF" onchange="onCfg()"><option value="">黑色</option><option value="#333333">深灰</option><option value="#a62b2b">砖红</option><option value="#2b6096">深蓝</option><option value="#2f7040">苔绿</option><option value="#6b3a94">深紫</option><option value="#8f5326">赭棕</option><option value="#1f6b66">墨青</option></select></span></div>
+      <div class="rule"><label>明细科目行</label><span><input type="checkbox" id="iB" onchange="onCfg()"> 加粗</span><span><input type="checkbox" id="iU" onchange="onCfg()"> 下划线</span><span>背景 <select id="iC" onchange="onCfg()"><option value="">无色</option><option value="#f5f5f5">淡灰</option><option value="#e8f5e9">淡绿</option><option value="#e8f0fe">淡蓝</option></select></span><span>字体 <select id="iF" onchange="onCfg()"><option value="">黑色</option><option value="#333333">深灰</option><option value="#a62b2b">砖红</option><option value="#2b6096">深蓝</option><option value="#2f7040">苔绿</option><option value="#6b3a94">深紫</option><option value="#8f5326">赭棕</option><option value="#1f6b66">墨青</option></select></span></div>
+      <div class="rule"><label>辅助项明细行</label><span><input type="checkbox" id="dB" onchange="onCfg()"> 加粗</span><span><input type="checkbox" id="dU" onchange="onCfg()"> 下划线</span><span>背景 <select id="dC" onchange="onCfg()"><option value="">无色</option><option value="#f5f5f5">淡灰</option><option value="#e8f5e9">淡绿</option><option value="#e8f0fe">淡蓝</option></select></span><span>字体 <select id="dF" onchange="onCfg()"><option value="">黑色</option><option value="#333333">深灰</option><option value="#a62b2b">砖红</option><option value="#2b6096">深蓝</option><option value="#2f7040">苔绿</option><option value="#6b3a94">深紫</option><option value="#8f5326">赭棕</option><option value="#1f6b66">墨青</option></select></span></div>
+      <div class="rule"><label>合计行</label><span><input type="checkbox" id="stB" checked onchange="onCfg()"> 加粗</span><span><input type="checkbox" id="stU" checked onchange="onCfg()"> 下划线</span><span>背景 <select id="stC" onchange="onCfg()"><option value="#f0f4f8">淡灰</option><option value="#e6f4ea">淡绿</option><option value="#e8f0fe">淡蓝</option><option value="#fff3e0">淡橙</option><option value="">无色</option></select></span><span>字体 <select id="stF" onchange="onCfg()"><option value="">黑色</option><option value="#333333">深灰</option><option value="#a62b2b">砖红</option><option value="#2b6096">深蓝</option><option value="#2f7040">苔绿</option><option value="#6b3a94">深紫</option><option value="#8f5326">赭棕</option><option value="#1f6b66">墨青</option></select></span></div>
+      <div class="rule"><label>汇总行</label><span><input type="checkbox" id="gtB" checked onchange="onCfg()"> 加粗</span><span><input type="checkbox" id="gtU" checked onchange="onCfg()"> 下划线</span><span>背景 <select id="gtC" onchange="onCfg()"><option value="">无色</option><option value="#f0f4f8">淡灰</option><option value="#e6f4ea">淡绿</option><option value="#e8f0fe">淡蓝</option></select></span><span>字体 <select id="gtF" onchange="onCfg()"><option value="">黑色</option><option value="#333333">深灰</option><option value="#a62b2b">砖红</option><option value="#2b6096">深蓝</option><option value="#2f7040">苔绿</option><option value="#6b3a94">深紫</option><option value="#8f5326">赭棕</option><option value="#1f6b66">墨青</option></select></span></div>
+      <div class="rule"><label>合计显示</label><span><input type="checkbox" id="showTotals" checked onchange="onCfg()"> 显示合计行</span><span id="totalHideWrap" style="display:none;color:#666">隐藏时 <select id="totalMode" onchange="onCfg()"><option value="merge">合计数移到科目行</option><option value="hide">合计数不显示</option></select></span></div>
+      <div class="rule"><label>负数格式</label><span><select id="negFmt" onchange="onCfg()"><option value="paren">括号 (1,234.00)</option><option value="paren-red">括号 + 红字</option><option value="minus">负号 -1,234.00</option><option value="minus-red">负号 + 红字</option></select></span></div>
+      <div class="rule"><label>零值</label><span><input type="checkbox" id="hideZero" checked onchange="onCfg()"> 隐藏为空白</span></div>
+      <div class="rule"><label>币种</label><span><input type="checkbox" id="showCurrency" checked onchange="onCfg()"> 显示在抬头</span><span>格式 <select id="curFmt" onchange="onCfg()"><option value="code">USD</option><option value="symbol">US$</option><option value="name">名称</option><option value="full">USD · 名称</option></select></span><span id="curVal" style="color:#999">（未获取）</span></div>
+    </div>
+    <div class="dlg-foot"><span style="flex:1"></span><button class="btn b1" onclick="closeStyle()">完成</button></div>
+  </div>
+</div>
+
+<!-- ===== 打印预览（应用内，所见即所得 A4 横向） ===== -->
+<div id="printPrevMask" class="pop-mask" onclick="if(event.target===this)closePrintPreview()">
+  <div class="dlg wide" style="width:min(1080px,96vw);max-height:92vh">
+    <div class="dlg-head">
+      <span>🖨️ 打印预览（A4 横向 · 所见即所得）</span>
+      <button class="dlg-close" onclick="closePrintPreview()" title="关闭">✕</button>
+    </div>
+    <div class="dlg-body" style="padding:0;overflow:auto;background:#e9ecef">
+      <iframe id="printPrevFrame" title="打印预览" style="width:100%;height:70vh;border:0;background:#e9ecef"></iframe>
+    </div>
+    <div class="dlg-foot"><span style="flex:1;color:#888;font-size:11px">桌面端点「打印 / 另存为 PDF」会调起系统打印对话框，目标选「另存为 PDF」即可</span><button class="btn b1" onclick="doPrintPDF()">🖨️ 打印 / 另存为 PDF</button></div>
+  </div>
+</div>
+
+<!-- ===== 查看原始 HTML ===== -->
+<div id="htmlMask" class="pop-mask" onclick="if(event.target===this)closeHTML()">
+  <div class="dlg wide">
+    <div class="dlg-head">
+      <span>📋 查看原始 HTML</span>
+      <button class="dlg-close" onclick="closeHTML()" title="关闭">✕</button>
+    </div>
+    <div class="dlg-body"><textarea id="htmlArea" readonly spellcheck="false"></textarea></div>
+    <div class="dlg-foot"><span style="flex:1"></span><button class="btn ghost" onclick="copyHTML()">📋 复制</button><button class="btn b1" onclick="closeHTML()">关闭</button></div>
+  </div>
+</div>
+
+<!-- ===== 运行日志 ===== -->
+<div id="logMask" class="pop-mask" onclick="if(event.target===this)closeLog()">
+  <div class="dlg wide">
+    <div class="dlg-head">
+      <span>🔍 运行日志</span>
+      <button class="dlg-close" onclick="closeLog()" title="关闭">✕</button>
+    </div>
+    <div class="dlg-body"><div id="log"></div></div>
+    <div class="dlg-foot"><button class="btn ghost" onclick="clearLog()">清空</button><span style="flex:1"></span><button class="btn b1" onclick="closeLog()">关闭</button></div>
+  </div>
+</div>
+<script>
+var L=document.getElementById('log');
+function log(m){
+  L.textContent+=m+'\n';
+  L.scrollTop=L.scrollHeight;
+  if(window.console)console.log('[Extractor] '+m);
+}
+function openLog(){closeMenus();document.getElementById('logMask').style.display='flex';}
+function closeLog(){document.getElementById('logMask').style.display='none';}
+function clearLog(){L.textContent='';}
+
+var D=[], MONTHS=[], SUBS=[], META={}, VIEW='detail', SINGLE=false;
+var SK='pl-final-v3';
+
+/* ===== 客商主数据分类（动态发现，不写死类型） ===== */
+/* 数据源：/api4/tabs 里所有 -batch 端点中，item 带 name 字段的 = 主数据实体 */
+var MASTER = {};        // typeKey -> Set(names)
+var NAME2TYPE = {};     // name -> [typeKey,...]
+var KEY2TYPE = {};      // controlAccount UUID -> [typeKey,...]（穿透页给出的会计科目 key）
+var MASTER_LOADED = false;
+var TYPE_LABEL = {
+  customers:'客户', suppliers:'供应商', employees:'员工',
+  capitalAccounts:'资本账户', specialAccounts:'特殊账户',
+  investments:'投资', bankOrCashAccounts:'银行账户', projects:'项目'
+};
+var TYPE_ICON = {
+  customers:'👥', suppliers:'🏭', employees:'🧑‍💼', capitalAccounts:'🏛',
+  specialAccounts:'⭐', investments:'📈', bankOrCashAccounts:'🏦', projects:'📁'
+};
+/* 展开弹窗的分组顺序（与 TYPE_LABEL 的标签映射解耦）。
+   未列出的类型（含 projects 及未来新增类型）统一排到最后。 */
+var GROUP_ORDER = [
+  'bankOrCashAccounts','customers','suppliers','employees',
+  'specialAccounts','investments','capitalAccounts','projects'
+];
+/* 用于把 tab key 映射成中文标签：未知类型也能显示（退化成 key 本身） */
+function typeLabel(k){return TYPE_LABEL[k]||k;}
+/* 排除的伪主数据：附件虽带 name，但不是客商实体 */
+var EXCLUDE_MASTER = {attachments:true};
+
+/* ===== 客商余额展开 ===== */
+var DRILL = {};          // 科目名 -> {link, parts:[{name,bal}], loaded}  穿透页缓存
+var EXPANDED = {};       // 科目名 -> true  当前已展开的科目
+var EXP_SK = 'pl-expanded-v1';
+
+/* 读金额单元格里的穿透链接 */
+function cellHref(td){
+  if(!td)return null;
+  var a=td.querySelector('a');
+  return a?(a.getAttribute('href')||null):null;
+}
+
+/* 解析穿透页 HTML：支持 NAME_BALANCE（名称/余额）与 MARKET_VALUE（名称/数量/市价/市值）两类，
+   其余（含 Date 的逐笔明细账）返回 null。
+   注意：DOMParser 产出的是 detached document，必须用 textContent 而非 innerText
+   （innerText 依赖渲染布局，在 detached DOM 里拿不到文本，会导致表头全空、误判为 0 个） */
+var DRILL_DIAG=[];   // 探测诊断：记录前几个科目的失败原因
+function parseDrilldown(html,tag){
+  try{
+    // 穿透页内嵌的 page-request 脚本带有 generalLedgerAccount UUID，
+    // 用它去匹配主数据 controlAccount，比名称匹配更可靠（同名实体可跨多种主数据类型）。
+    var keyM=html.match(/"generalLedgerAccount"\s*:\s*"([0-9a-f-]+)"/i);
+    var accountKey=keyM?keyM[1]:'';
+    var doc=new DOMParser().parseFromString(html,'text/html');
+    var table=doc.querySelector('table.card-table');
+    if(!table){if(tag)DRILL_DIAG.push(tag+' → 无 table.card-table (html '+html.length+'字节)');return null;}
+    var rows=table.querySelectorAll('tr');
+    if(!rows.length){if(tag)DRILL_DIAG.push(tag+' → table 无 tr');return null;}
+    var ths=rows[0].querySelectorAll('th,td');
+    var hdr=[];
+    for(var i=0;i<ths.length;i++)hdr.push((ths[i].textContent||'').trim());
+    if(tag&&DRILL_DIAG.length<8)DRILL_DIAG.push(tag+' → 表头 ['+hdr.join(' | ')+']');
+    // 表头可能为中文界面，做中英双语匹配（Manager 语言随账号设置）
+    // 英文: Name/Balance/Qty/Date  中文: 名称/余额/数量/日期
+    function idxOf(words){
+      for(var w=0;w<words.length;w++){
+        var p=hdr.indexOf(words[w]);
+        if(p!==-1)return p;
+      }
+      return -1;
+    }
+    var NAME_W=['Name','名称','名字','客户','供应商'];
+    var BAL_W =['Balance','余额','结余','金额'];
+    var MV_W  =['Market value','市值','市场价值'];
+    var QTY_W =['Qty','数量'];
+    var DATE_W=['Date','日期'];
+    var nameIdx=idxOf(NAME_W), balIdx=idxOf(BAL_W), mvIdx=idxOf(MV_W);
+    if(nameIdx===-1){
+      if(tag)DRILL_DIAG.push(tag+' → 表头无 名称列');
+      return null;
+    }
+    // 逐笔明细账（含 Date）不展开——用户明确说这种是明细账，不需要穿透
+    if(idxOf(DATE_W)!==-1){
+      if(tag)DRILL_DIAG.push(tag+' → 含 日期，判为逐笔明细账');
+      return null;
+    }
+    var kind='NAME_BALANCE';
+    // 投资类穿透页是市值表：Name / Qty / Market price / Market value，取 Market value 作余额
+    if(balIdx===-1){
+      if(mvIdx!==-1){balIdx=mvIdx;kind='MARKET_VALUE';}
+      else{
+        if(tag)DRILL_DIAG.push(tag+' → 表头无 余额/市值列');
+        return null;
+      }
+    }
+    // balIdx 即余额列（NAME_BALANCE 的 Balance 或 MARKET_VALUE 的 Market value）= 本位币
+    var parts=[];
+    for(var r=1;r<rows.length;r++){
+      var tds=rows[r].querySelectorAll('td');
+      if(tds.length<=Math.max(nameIdx,balIdx))continue;
+      var n=(tds[nameIdx].textContent||'').trim();
+      var b=(tds[balIdx].textContent||'').trim();
+      if(!n)continue;
+      parts.push({name:n,bal:b});
+    }
+    parts.accountKey=accountKey;
+    if(tag&&DRILL_DIAG.length<8)DRILL_DIAG.push(tag+' → '+kind+' 命中 '+parts.length+' 个对象'+(accountKey?'，科目 key '+accountKey.slice(0,8):''));
+    return parts;
+  }catch(e){if(tag)DRILL_DIAG.push(tag+' → 异常 '+e.message);return null;}
+}
+
+/* 探测所有带 link 的科目，缓存可展开的 NAME_BALANCE / MARKET_VALUE */
+async function probeDrilldowns(){
+  // 每个科目按列逐一探测：多期间报表各月份的客商余额不同，链接也不同。
+  var tasks=[];
+  D.forEach(function(r){
+    if(r.t!=='item')return;
+    var ls=r.links&&r.links.length?r.links:(r.link?[r.link]:[]);
+    ls.forEach(function(link,ci){if(link)tasks.push({name:r.n,ci:ci,link:link});});
+  });
+  DRILL_DIAG=[];
+  log('[展开] 检测到 '+tasks.length+' 个穿透单元（科目×列），探测中…');
+  if(tasks.length)log('[展开] 首个链接样本: '+tasks[0].link);
+  var results=await Promise.all(tasks.map(function(t,idx){
+    var tag=idx<8?('['+idx+'] '+t.name+' 列'+(t.ci+1)):null;
+    return (async function(){
+      try{
+        var resp=await fetch(t.link,{credentials:'same-origin'});
+        if(!resp.ok){if(tag)DRILL_DIAG.push(tag+' → HTTP '+resp.status);return [t.name,t.ci,null];}
+        var html=await resp.text();
+        if(tag&&DRILL_DIAG.length<8)DRILL_DIAG.push(tag+' → HTTP 200, html '+html.length+'字节');
+        var parts=parseDrilldown(html,tag);
+        return [t.name,t.ci,parts];
+      }catch(e){if(tag)DRILL_DIAG.push(tag+' → fetch异常 '+e.message);return [t.name,t.ci,null];}
+    })();
+  }));
+  // 汇总：DRILL[name].cols[ci] = 该列客商余额数组；parts = 所有列客商名去重后的并集
+  var byName={};
+  results.forEach(function(x){
+    if(!x[2]||!x[2].length)return;
+    var e=byName[x[0]]=byName[x[0]]||{cols:{},loaded:true};
+    e.cols[x[1]]=x[2];
+    if(!e.accountKey&&x[2].accountKey)e.accountKey=x[2].accountKey;
+  });
+  var ok=0;
+  Object.keys(byName).forEach(function(n){
+    var e=byName[n];
+    var seen={},union=[];
+    Object.keys(e.cols).forEach(function(ci){
+      e.cols[ci].forEach(function(p){if(!seen[p.name]){seen[p.name]=true;union.push(p.name);}});
+    });
+    // 排列列号（0..max），缺失列留 null
+    var maxCi=Math.max.apply(null,Object.keys(e.cols).map(Number));
+    var cols=[];
+    for(var i=0;i<=maxCi;i++)cols.push(e.cols[i]||null);
+    e.cols=cols;
+    e.parts=union.map(function(nm){return {name:nm};});
+    DRILL[n]=e;
+    ok++;
+  });
+  DRILL_DIAG.forEach(function(d){log('[展开诊断] '+d);});
+  var colCnt=Object.keys(DRILL).reduce(function(a,n){return a+(DRILL[n].cols||[]).length;},0);
+  log('[展开] 可展开科目 '+ok+' 个，探测单元 '+colCnt+' 个（NAME_BALANCE / MARKET_VALUE 类型）');
+  return ok;
+}
+
+/* 辅助项明细按钮：始终可见；识别中显示状态并禁用，识别结束（含失败）恢复 */
+function setExpBusy(busy){
+  var b=document.getElementById('btnExp');if(!b)return;
+  b.disabled=!!busy;
+  b.textContent=busy?'⏳ 识别中…':'🔽 辅助项明细';
+  b.style.opacity=busy?'0.65':'';
+}
+
+/* 科目归入唯一分组，完全由主数据类型决定：
+   1) 优先用科目 key（穿透页 generalLedgerAccount）匹配主数据 controlAccount；
+   2) 取不到 key 时才退回辅助项名称匹配；
+   3) 一个科目若命中多种类型，按 GROUP_ORDER 取优先级最高的一个，不再重复建组。 */
+function primaryGroup(name,parts,accountKey){
+  var ts={};
+  classifyByKey(accountKey).forEach(function(t){ts[t]=true;});
+  if(!Object.keys(ts).length){
+    (parts||[]).forEach(function(p){
+      classifyByName(p.name).forEach(function(t){ts[t]=true;});
+    });
+  }
+  var best='__other__',bi=999;
+  Object.keys(ts).forEach(function(t){
+    var i=GROUP_ORDER.indexOf(t);if(i<0)i=99;
+    if(i<bi){bi=i;best=t;}
+  });
+  return best;
+}
+
+/* 弹窗清单：分组 = 科目自身类型，组内 = 可展开科目 */
+function renderExpandUI(){
+  var box=document.getElementById('expGroups');
+  var keys=Object.keys(DRILL).sort(function(a,b){
+    return (DRILL[b].parts||[]).length-(DRILL[a].parts||[]).length;
+  });
+  setExpBusy(false);
+  if(!keys.length){
+    box.innerHTML='<div class="exp-empty">本报表无可展开科目（逐笔明细账已排除）</div>';
+    return;
+  }
+  // 一个科目只进一个分组；未命中任何主数据类型归「未分类」
+  var groups={};
+  keys.forEach(function(k){
+    var g=primaryGroup(k,DRILL[k].parts||[],DRILL[k].accountKey);
+    (groups[g]=groups[g]||[]).push(k);
+  });
+  var ORDER=GROUP_ORDER;
+  var gkeys=Object.keys(groups).sort(function(a,b){
+    var ia=ORDER.indexOf(a),ib=ORDER.indexOf(b);
+    if(ia<0)ia=99;if(ib<0)ib=99;
+    return ia-ib || groups[b].length-groups[a].length;
+  });
+  box.innerHTML=gkeys.map(function(g){
+    var label=(g==='__other__')?'未分类':typeLabel(g);
+    var icon=(g==='__other__')?'❓':(TYPE_ICON[g]||'');
+    var items=groups[g].map(function(k){
+      // 多列时列数比首列余额更有信息量；单列仍显示余额
+      var colN=(DRILL[k].cols||[]).length;
+      var pv='';
+      if(colN<=1){D.forEach(function(r){if(r.t==='item'&&r.n===k)pv=(r.a&&r.a[0])||'';});}
+      else pv=colN+' 列';
+      return '<label class="exp-item">'+
+        '<input type="checkbox" class="exp-cb" value="'+esc(k)+'" onchange="applyExpansion(true)">'+
+        '<span class="nm" title="'+esc(k)+'">'+esc(k)+'</span>'+
+        '<span class="amt">'+esc(pv)+'</span>'+
+        '<span class="cnt">'+((DRILL[k].parts||[]).length)+'</span>'+
+        '</label>';
+    }).join('');
+    var allOn=groups[g].every(function(k){return !!EXPANDED[k];});
+    return '<div class="exp-group">'+
+      '<div class="exp-ghead">'+
+        '<input type="checkbox" data-group="'+esc(g)+'" '+(allOn?'checked':'')+' onchange="onGroupToggle(this)" title="全选/取消本组科目">'+
+        '<span>'+icon+' '+esc(label)+'</span>'+
+        '<span class="cnt">'+groups[g].length+' 科目</span>'+
+      '</div>'+
+      '<div class="exp-list">'+items+'</div>'+
+    '</div>';
+  }).join('');
+  var cbs=box.querySelectorAll('.exp-cb');
+  for(var i=0;i<cbs.length;i++)cbs[i].checked=!!EXPANDED[cbs[i].value];
+}
+/* 分组标题复选框 = 全选/取消该组所有科目，即时生效 */
+function onGroupToggle(el){
+  var g=el.closest('.exp-group');
+  var cbs=g.querySelectorAll('.exp-cb');
+  for(var i=0;i<cbs.length;i++)cbs[i].checked=el.checked;
+  applyExpansion(true);
+}
+function openExp(){closeMenus();renderExpandUI();document.getElementById('expMask').style.display='flex';}
+function closeExp(){document.getElementById('expMask').style.display='none';}
+/* 全选/全不选科目，即时生效 */
+function expAll(on){
+  var cbs=document.querySelectorAll('.exp-cb');
+  for(var i=0;i<cbs.length;i++)cbs[i].checked=on;
+  applyExpansion(true);
+}
+
+/* 计算某科目的客商行：值只保留数字，符号按科目余额校准，使各行相加=科目余额；零余额不展示 */
+function buildDrillRows(r){
+  var dr=DRILL[r.n];
+  var cols=dr.cols||[];                     // cols[i] = 第 i 列的客商余额数组
+  var names=dr.parts||[];                   // 所有列客商名去重后的并集
+  if(!names.length)return [];
+  var nCols=Math.max(cols.length,(r.a||[]).length,1);
+
+  // 逐列解析：balance -> {name: {abs, dir}}，并做符号校准，使该列客商之和 == 该列科目余额
+  var colData=[],colK=[],colDom=[];
+  for(var ci=0;ci<nCols;ci++){
+    var list=cols[ci]||[];
+    var map={};
+    list.forEach(function(p){
+      var q=parseBal(p.bal);
+      if(q.abs>0.004)map[p.name]=q;         // 零余额不展示
+    });
+    colData.push(map);
+    // 该列客商净方向
+    var net=0;
+    Object.keys(map).forEach(function(nm){net+=map[nm].dir*map[nm].abs;});
+    var pv=num(r.a&&r.a[ci]);                // 该列科目余额（带符号）
+    var K=1;
+    if(pv!==null&&net!==0&&((pv>0)!==(net>0)))K=-1;
+    colK.push(K);
+    colDom.push(net!==0?(net>0?1:-1):(pv&&pv<0?-1:1));
+  }
+
+  // 每个客商一行，a[ci] = 该客商在第 ci 列的余额（缺席/零则留空）
+  var rows=[];
+  names.forEach(function(p){
+    var vals=[],any=false;
+    for(var ci=0;ci<nCols;ci++){
+      var q=colData[ci][p.name];
+      var v=q?fmt((q.dir||colDom[ci])*q.abs*colK[ci]):'';
+      if(v!=='')any=true;
+      vals.push(v);
+    }
+    // 所有列都为零/缺席的客商整行不展示；某列为零但其它列有值则保留该行、零列留空
+    if(!any)return;
+    rows.push({
+      n:p.name, a:vals,
+      t:'item', ind:r.ind+1,
+      _drill:true, _parent:r.n
+    });
+  });
+  return rows;
+}
+
+/* 应用展开：在原科目行下方插入客商余额子行 */
+/* keepOpen=true：实时生效，弹窗保持打开；默认关闭弹窗（供 doExtract 恢复选择用） */
+function applyExpansion(keepOpen){
+  var picked={};
+  var cbs=document.querySelectorAll('.exp-cb');
+  for(var i=0;i<cbs.length;i++)if(cbs[i].checked)picked[cbs[i].value]=true;
+  EXPANDED=picked;
+  try{localStorage.setItem(EXP_SK,JSON.stringify(Object.keys(picked)));}catch(e){}
+
+  // 重建 D：过滤掉旧的客商子行与展开小计行，再按当前展开选择插入
+  // 注：只有已展开科目的汇总余额在渲染时留空（buildExcelHTML 依据 EXPANDED 判断）
+  D=D.filter(function(r){return !r._drill&&!r._drillTotal;});
+  var out=[];
+  D.forEach(function(r){
+    out.push(r);
+    if(r.t==='item'&&EXPANDED[r.n]&&DRILL[r.n]){
+      var kids=buildDrillRows(r);
+      kids.forEach(function(row){out.push(row);});
+      // 展开小计「Total — A」：跟随「合计显示」开关（在 buildRenderRows 里判定显隐）。
+      // 只有明细客商 > 1 才生成——Manager 报表惯例：单项明细不重复显示合计。
+      // 金额直接取科目原始余额 r.a，与逐列校准后的客商行之和一致；不受 merge/hide 子选项影响。
+      if(kids.length>1){
+        out.push({
+          n:'Total — '+r.n,
+          a:(r.a||[]).slice(),
+          t:'stotal',
+          ind:r.ind+1,
+          _drillTotal:true,
+          _parent:r.n
+        });
+      }
+    }
+  });
+  D=out;
+  render();
+  if(!keepOpen)closeExp();
+  var cnt=Object.keys(EXPANDED).filter(function(k){return DRILL[k];}).length;
+  var rows=D.filter(function(r){return r._drill;}).length;
+  expLog('已展开 '+cnt+' 个科目，新增 '+rows+' 行客商（零余额已隐藏，数值已按科目余额校准）');
+  renderExpandUI();
+}
+function clearExpansion(){
+  EXPANDED={};
+  try{localStorage.removeItem(EXP_SK);}catch(e){}
+  D=D.filter(function(r){return !r._drill&&!r._drillTotal;});
+  render();renderExpandUI();
+  expLog('已清除全部展开');
+}
+function expLog(m){log('[展开] '+m);}
+
+function getTopDoc(){
+  var top=window.top;
+  var iv=top.document.getElementById('iframeView');
+  var doc=iv?(iv.contentDocument||iv.contentWindow.document):top.document;
+  var nested=doc.getElementById('iframeView');
+  return nested?(nested.contentDocument||nested.contentWindow.document):doc;
+}
+
+/* ===== 业务名探测：多重 fallback，全程日志 ===== */
+async function findBusinessName(){
+  // A. 顶层标题："⭐SG-6 XXX | Balance Sheet"
+  try{
+    var t=window.top.document.title||'';
+    log('[业务名A] window.top.title = '+JSON.stringify(t));
+    var b=t.split('|')[0].trim();
+    if(b&&b.indexOf('|')===-1&&b.length>3){
+      log('[业务名A] ✅ 采用: '+b);return b;
+    }
+  }catch(e){log('[业务名A] ❌ 读取失败: '+e.message);}
+
+  // B. 报表 view-v1 的 businessName(短名) → /api4/businesses 匹配完整名
+  try{
+    var doc=getReportTarget();
+    var href=doc.location.href||'';
+    log('[业务名B] 报表 iframe URL = '+href.slice(0,140));
+    var qm=href.match(/[?&]q=([^&]+)/);
+    if(qm){
+      var q=decodeURIComponent(qm[1]);
+      var model=await fetch('/api4/view-v1?q='+encodeURIComponent(q),{credentials:'same-origin'}).then(function(r){return r.json();});
+      log('[业务名B] view-v1.businessName = '+JSON.stringify(model.businessName));
+      var bl=await fetch('/api4/businesses',{credentials:'same-origin'}).then(function(r){return r.json();});
+      var full=null;
+      (bl.businesses||[]).forEach(function(x){
+        if(model.businessName&&x.name.indexOf(model.businessName)!==-1)full=x.name;
+      });
+      if(full){log('[业务名B] ✅ 采用: '+full);return full;}
+      log('[业务名B] ❌ 未在 businesses 中匹配到完整名');
+    }else{
+      log('[业务名B] ❌ iframe URL 无 q 参数');
+    }
+  }catch(e){log('[业务名B] ❌ 失败: '+e.message);}
+
+  return null;
+}
+
+/* 从当前报表 iframe 的同源环境里 fetch /api4/tabs。
+   注意：插件 iframe 与报表同源（127.0.0.1:55667），可直接 fetch，无需 token。 */
+async function loadMasterData(){
+  if(MASTER_LOADED)return;
+  MASTER_LOADED=true; // 防止并发重复触发
+  // 环境检测：先看当前 origin 是不是 Manager（默认 55667）
+  log('[环境] location.href = '+location.href.slice(0,140));
+  log('[环境] location.origin = '+location.origin);
+  try{
+    var probe=await fetch('/api4/businesses',{credentials:'same-origin'});
+    log('[环境] /api4/businesses HTTP '+probe.status+(probe.ok?' ✅ 是 Manager 环境':' ❌ 非 Manager 环境'));
+    if(!probe.ok){log('[环境] ⚠ 当前不是 Manager 页面，API 不可用。请在 Manager 的 Custom Button 里运行，而不是文件预览。');return;}
+  }catch(e){
+    log('[环境] ❌ 无法连接 /api4/businesses: '+e.message+'（当前不是 Manager 环境）');return;
+  }
+  try{
+    var biz=await findBusinessName();
+    if(!biz){log('主数据加载失败：无法探测业务名');return;}
+    var tabsUrl='/api4/tabs?business='+encodeURIComponent(biz);
+    log('[tabs] 请求 '+tabsUrl);
+    var tabs=await fetch(tabsUrl,{credentials:'same-origin'}).then(r=>r.json());
+    if(tabs.error){log('[tabs] ❌ '+JSON.stringify(tabs));return;}
+    log('[tabs] ✅ 返回 '+Object.keys(tabs._links||{}).length+' 个链接');
+    var links=tabs._links||{};
+    var batchLinks=[];
+    Object.keys(links).forEach(function(k){
+      var h=(links[k]&&links[k].href)||'';
+      if(h.indexOf('-batch')!==-1 && !EXCLUDE_MASTER[k])batchLinks.push([k,h]);
+    });
+    log('发现 '+batchLinks.length+' 个主数据候选端点，探测中…');
+
+    var results=await Promise.all(batchLinks.map(async function(kv){
+      var k=kv[0],h=kv[1];
+      try{
+        var resp=await fetch(h,{credentials:'same-origin'});
+        if(!resp.ok){log('[batch] '+k+' HTTP '+resp.status);return [k,[],[]];}
+        var j=await resp.json();
+        var items=j.items||[];
+        if(!items.length)return [k,[],[]];
+        var it=items[0].item||items[0];
+        if(!it.name)return [k,[],[]];
+        var names=[],keys=[];
+        items.forEach(function(x){
+          var o=x.item||x;
+          if(o.name)names.push(o.name);
+          // 主数据实例的 controlAccount UUID 是穿透页里 generalLedgerAccount 的来源；
+          // 用它分类可以区分「同一实体既是特殊账户又是投资」的歧义。
+          [o.controlAccount,o.key,o.uuid].forEach(function(id){
+            if(id&&typeof id==='string'&&keys.indexOf(id)===-1)keys.push(id);
+          });
+        });
+        return [k,names,keys];
+      }catch(e){log('[batch] '+k+' 异常: '+e.message);return [k,[],[]];}
+    }));
+    results.forEach(function(r){log('[batch] '+r[0]+' -> '+r[1].length+' 个名称');});
+
+    results.forEach(function(r){
+      var k=r[0],names=r[1]||[],ids=r[2]||[];
+      if(names.length){
+        MASTER[k]=new Set(names);
+        // 同一类型内同名可能重复（Manager 允许），用 Set 去重后再写入
+        new Set(names).forEach(function(n){
+          if(!NAME2TYPE[n])NAME2TYPE[n]=[];
+          if(NAME2TYPE[n].indexOf(k)===-1)NAME2TYPE[n].push(k);
+        });
+      }
+      ids.forEach(function(id){
+        if(!KEY2TYPE[id])KEY2TYPE[id]=[];
+        if(KEY2TYPE[id].indexOf(k)===-1)KEY2TYPE[id].push(k);
+      });
+    });
+    log('主数据加载完成：'+Object.keys(MASTER).length+' 类实体，'+Object.keys(NAME2TYPE).length+' 个名称，'+Object.keys(KEY2TYPE).length+' 个科目 key');
+  }catch(e){
+    log('主数据加载失败：'+e.message+'（分组可能不完整）');
+  }
+}
+
+/* 名称 -> 类型 key 数组（精确匹配，未命中返回 []） */
+function classifyByName(name){
+  if(!name)return [];
+  var n=String(name).trim();
+  if(NAME2TYPE[n])return NAME2TYPE[n];
+  // 去除前后空白/大小写差异再试一次
+  var lower=n.toLowerCase();
+  for(var k in NAME2TYPE){
+    if(k.toLowerCase()===lower)return NAME2TYPE[k];
+  }
+  return [];
+}
+/* 科目 key（穿透页 generalLedgerAccount）-> 类型 key；这是数据驱动的精确分类依据 */
+function classifyByKey(key){
+  if(!key)return [];
+  return KEY2TYPE[String(key)]||[];
+}
+
+/* 三个开关：客户 / 供应商 / 特殊项目（特殊=非客户非供应商的所有其他主数据类型） */
+function masterClass(name){
+  var ts=classifyByName(name);
+  var isCust=ts.indexOf('customers')!==-1;
+  var isVend=ts.indexOf('suppliers')!==-1;
+  var isSpecial=false;
+  ts.forEach(function(t){if(t!=='customers'&&t!=='suppliers')isSpecial=true;});
+  return {types:ts,cust:isCust,vend:isVend,spec:isSpecial,known:ts.length>0};
+}
+
+function saveCfg(){
+  var o={};
+  ['gB','gU','gC','gF','hB','hU','hC','hF','gtB','gtU','gtC','gtF','stB','stU','stC','stF','iB','iU','iC','iF','dB','dU','dC','dF','hideZero','showTotals','totalMode','negFmt','showCurrency','curFmt'].forEach(function(id){
+    var el=document.getElementById(id);if(!el)return;
+    o[id]=el.type==='checkbox'?el.checked:el.value;
+  });
+  try{localStorage.setItem(SK,JSON.stringify(o));}catch(e){}
+}
+function loadCfg(){
+  try{
+    var j=localStorage.getItem(SK);if(!j)return;var o=JSON.parse(j);
+    /* 旧字体色值映射到当前色板（深且饱和度适中），避免旧配置在下拉里显示空白 */
+    var FONT_OLD={'#c62828':'#a62b2b','#1565c0':'#2b6096',
+                  '#a95c5c':'#a62b2b','#5b7d9d':'#2b6096','#5f8065':'#2f7040',
+                  '#7d6b8c':'#6b3a94','#8a6b52':'#8f5326','#4f7a78':'#1f6b66',
+                  '#4a4a4a':'#333333',
+                  '#8f3f3f':'#a62b2b','#35566f':'#2b6096','#3f6347':'#2f7040',
+                  '#5c4a6b':'#6b3a94','#6b4f3a':'#8f5326','#2f5f5d':'#1f6b66'};
+    Object.keys(o).forEach(function(id){
+      var el=document.getElementById(id);if(!el)return;
+      if(el.type==='checkbox')el.checked=!!o[id];
+      else{var v=o[id]||'';el.value=FONT_OLD[v]||v;}
+    });
+    syncTotalUI();
+  }catch(e){}
+}
+/* 合计行开关：关闭时显示「隐藏时如何处理」下拉 */
+function syncTotalUI(){
+  var wrap=document.getElementById('totalHideWrap');
+  if(wrap)wrap.style.display=isOn('showTotals')?'none':'inline';
+}
+/* ===== 五类特征行：标题 / 汇总行 / 合计行 / 明细科目行 / 辅助项明细行 =====
+   识别只依据数据来源与 Manager class，不靠名称猜测：
+   - title   : 表格表头（Item / 月份 / 借贷列），不在 D 中，由 buildExcelHTML 直接渲染
+   - total   : 顶层合计特征行（subtotal / 无破折号的 total-row），科目列上下有横线 → UI「汇总行」
+   - summary : 分组小计（group-total / Total — xxx），仅金额列有横线 → UI「合计行」
+   - item    : 普通明细科目行
+   - group   : 非明细科目行（group-header，如 Assets / Current Assets）
+   - drill   : 穿透展开出的客商行（_drill）与展开小计（_drillTotal）
+   报表抬头（公司名/标题/期间/基础）保持 Manager 原生样式 */
+var KIND_NAME={title:'标题行',group:'非明细科目行',item:'明细科目行',drill:'辅助项明细行',summary:'合计行',total:'汇总行'};
+var STYLE_IDS={title:['gB','gU','gC','gF'],group:['hB','hU','hC','hF'],total:['gtB','gtU','gtC','gtF'],summary:['stB','stU','stC','stF'],item:['iB','iU','iC','iF'],drill:['dB','dU','dC','dF']};
+var KIND_ALIAS={gtotal:'total',stotal:'summary',item:'item'};
+function rowKind(r){
+  if(!r)return 'item';
+  if(r.t==='grp')return 'group';
+  if(r._drill||r._drillTotal)return 'drill';
+  if(r.t==='gtotal')return 'total';
+  if(r.t==='stotal')return 'summary';
+  return 'item';
+}
+/* 兼容旧调用：getStyle('gtotal'|'stotal'|'grp'|'item') 与新调用 getStyle('total'|...) */
+function getStyle(x){
+  var k=KIND_ALIAS[x]||(STYLE_IDS[x]?x:'item');
+  var ids=STYLE_IDS[k]||STYLE_IDS.item;
+  return {bold:isOn(ids[0]),underline:isOn(ids[1]),bg:selV(ids[2]),color:selV(ids[3])};
+}
+/* 样式设置弹窗里实时显示五类识别结果（含示例名称），便于核对分类是否正确。
+   标题行不在 D 中：由表头（Item / 月份 / 借贷列）合成一组。 */
+function renderKindSummary(){
+  var box=document.getElementById('kindList');if(!box)return;
+  var g={title:[],group:[],total:[],summary:[],item:[],drill:[]};
+  D.forEach(function(r){var k=rowKind(r);if(k)(g[k]||g.item).push(r);});
+  var headNames=['Item'].concat(MONTHS.map(function(m){return m.name;})).concat(SUBS);
+  g.title.push({n:headNames.slice(0,3).join(' / ')+(headNames.length>3?' / …':'')});
+  var h='';
+  Object.keys(KIND_NAME).forEach(function(k){
+    var arr=g[k],ex=arr.slice(0,2).map(function(r){return r.n;}).join('、');
+    h+='<div>'+KIND_NAME[k]+' <b>'+arr.length+'</b>'+
+       (ex?' <span style="color:#999">（'+esc(ex)+(arr.length>2?'…':'')+'）</span>':'')+'</div>';
+  });
+  box.innerHTML=h;
+  var t=document.getElementById('kindTotal');
+  if(t)t.textContent='（报表 '+D.length+' 行）';
+}
+function onCfg(){saveCfg();syncTotalUI();render();}
+function isOn(id){var e=document.getElementById(id);return e&&e.checked;}
+function selV(id){var e=document.getElementById(id);return e?e.value:'';}
+function openStyle(){closeMenus();renderKindSummary();syncCurrencyUI();document.getElementById('styleMask').style.display='flex';}
+function closeStyle(){document.getElementById('styleMask').style.display='none';}
+
+function getReportTarget(){
+  var top=window.top;
+  var iv=top.document.getElementById('iframeView');
+  var doc=iv?(iv.contentDocument||iv.contentWindow.document):top.document;
+  var nested=doc.getElementById('iframeView');
+  return nested?(nested.contentDocument||nested.contentWindow.document):doc;
+}
+
+function esc(s){return(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function cellText(td){
+  if(!td)return '';
+  var a=td.querySelector('a');
+  return (a?a.innerText:td.innerText||'').trim();
+}
+function num(s){
+  if(s==null)return null;
+  s=String(s).trim();
+  if(s==='')return null;
+  var neg=false;
+  if(/^\(.*\)$/.test(s)){neg=true;s=s.slice(1,-1);}
+  s=s.replace(/,/g,'').replace(/[^\d.\-]/g,'');
+  if(s===''||s==='-'||s==='.'||s==='-.')return 0;
+  var n=parseFloat(s);
+  if(isNaN(n))return null;
+  return neg?-n:n;
+}
+function fmt(n){
+  if(n==null||isNaN(n))return '';
+  var neg=n<0, a=Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  if(!neg)return a;
+  var m=selV('negFmt')||'paren';
+  return (m==='minus'||m==='minus-red')?('-'+a):('('+a+')');
+}
+/* 负数红色：叠加在行字体颜色之后，优先级更高 */
+function negStyle(v){
+  var m=selV('negFmt')||'paren';
+  if(m!=='paren-red'&&m!=='minus-red')return '';
+  var n=num(v);
+  return (n!=null&&n<0)?'color:#c62828!important;':'';
+}
+
+/* 从报表 iframe 的 q 上下文取本位币：Manager api4 /base-currency。
+   与 /api4/tabs 同源，无需 token；无 base currency 或不在 Manager 环境时静默降级。 */
+async function loadBaseCurrency(t){
+  try{
+    var href=(t&&t.location&&t.location.href)||'';
+    var qm=href.match(/[?&]q=([^&]+)/);
+    if(!qm){log('[币种] ❌ 报表 URL 无 q 参数');return null;}
+    var q=decodeURIComponent(qm[1]);
+    var c=await fetch('/api4/base-currency?q='+encodeURIComponent(q),{credentials:'same-origin'})
+      .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();});
+    if(!c||!c.code){log('[币种] ❌ 接口未返回 code');return null;}
+    var cur={code:c.code,name:c.name||'',prefix:c.prefix||c.displayPrefix||'',
+             suffix:c.suffix||c.displaySuffix||'',decimals:c.decimalPlaces};
+    log('[币种] ✅ '+cur.code+(cur.name?' · '+cur.name:'')+(cur.prefix?' · '+cur.prefix:''));
+    return cur;
+  }catch(e){log('[币种] ❌ 获取失败: '+e.message);return null;}
+}
+/* 抬头币种文案：代码 / 符号 / 名称 / 代码+名称 */
+function currencyLabel(){
+  var c=META.currency;
+  if(!c)return '';
+  var f=selV('curFmt')||'code';
+  if(f==='symbol')return c.prefix||((c.suffix?c.code+c.suffix:c.code)||'');
+  if(f==='name')return c.name||c.code||'';
+  if(f==='full')return (c.code||'')+(c.name?' · '+c.name:'');
+  return c.code||'';
+}
+function syncCurrencyUI(){
+  var e=document.getElementById('curVal');if(!e)return;
+  var c=META.currency;
+  e.textContent=c?(c.code+(c.name?' · '+c.name:'')):'（未获取，请重新提取数据）';
+}
+
+/* 界面语言无关：抬头与表头固定英文展示。
+   只规范化插件自己渲染的抬头/表头文本；科目名称等报表内容保持原样，避免翻译失真。 */
+var MONTH_EN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+var REPORT_NAMES={
+  'balance-sheet':'Balance Sheet','profit-and-loss':'Profit and Loss Statement',
+  'cash-flow':'Cash Flow Statement','trial-balance':'Trial Balance',
+  'general-ledger':'General Ledger','aged-receivables':'Aged Receivables',
+  'aged-payables':'Aged Payables','inventory-valuation':'Inventory Valuation',
+  'sales-invoice':'Sales Invoices','purchase-invoice':'Purchase Invoices'
+};
+function enMonth(s){
+  s=String(s||'').trim();
+  if(!/[\u4e00-\u9fff]/.test(s))return s;
+  var m=s.match(/(\d{4})年(\d{1,2})月/);
+  if(m)return MONTH_EN[+m[2]-1]+' '+m[1];
+  m=s.match(/(\d{1,2})月/);
+  if(m)return MONTH_EN[+m[1]-1];
+  return s;
+}
+/* 单个日期转英文：兼容 2026/01/31（保留两位日）、2026年1月31日（沿用原样去零风格） */
+function enDate(s){
+  s=String(s||'').trim();
+  var m=s.match(/(\d{4})\/(\d{1,2})\/(\d{1,2})/);
+  if(m)return m[3]+' '+MONTH_EN[+m[2]-1]+' '+m[1];
+  m=s.match(/(\d{4})年(\d{1,2})月(\d{1,2})日/);
+  if(m)return Number(m[3])+' '+MONTH_EN[+m[2]-1]+' '+m[1];
+  return s;
+}
+function enPeriod(s){
+  s=String(s||'').trim();
+  if(!s||!/[\u4e00-\u9fff]/.test(s))return s;
+  var hasPeriod=/期间\s*$/.test(s);
+  s=s.replace(/期间\s*$/,'').trim();
+  /* 从 X 到 Y（期间）→ For the period from X to Y */
+  var pm=s.match(/^从\s*(.+?)\s*(?:到|至)\s*(.+)$/);
+  if(pm){
+    var a=enDate(pm[1]),b=enDate(pm[2]);
+    if(a!==pm[1]&&b!==pm[2])return (hasPeriod?'For the period from ':'From ')+a+' to '+b;
+  }
+  /* 截至 X → As at X */
+  var am=s.match(/^(?:截至|截止至|截止到)\s*(.+)$/);
+  if(am){var d=enDate(am[1]);if(d!==am[1])return 'As at '+d;}
+  var prefix='';
+  var qm=s.match(/^(截至|截止至|截止到|从)\s*/);
+  if(qm){prefix=(qm[1]==='从'?'':'As at ');s=s.slice(qm[0].length).trim();}
+  var parts=s.split(/\s*(?:至|到|—|–|~|-)\s*/);
+  if(parts.length>1&&/\d/.test(parts[0])&&/\d/.test(parts[1])){
+    var c=enPeriod(parts[0]),e=enPeriod(parts[1]);
+    if(c!==parts[0]&&e!==parts[1])return prefix+c+' - '+e;
+  }
+  var m=s.match(/(\d{4})年(\d{1,2})月(\d{1,2})日/);
+  if(m)return prefix+Number(m[3])+' '+MONTH_EN[+m[2]-1]+' '+m[1];
+  m=s.match(/(\d{4})年(\d{1,2})月/);
+  if(m)return prefix+MONTH_EN[+m[2]-1]+' '+m[1];
+  m=s.match(/(\d{1,2})月(\d{1,2})日/);
+  if(m)return prefix+Number(m[2])+' '+MONTH_EN[+m[1]-1];
+  return prefix+s;
+}
+function enTitle(s,t){
+  s=String(s||'').trim();
+  if(!s||!/[\u4e00-\u9fff]/.test(s))return s;
+  var path=(t&&t.location&&t.location.pathname)||'';
+  var seg=path.split('/').filter(Boolean)[0]||'';
+  for(var k in REPORT_NAMES)if(seg.indexOf(k)===0)return REPORT_NAMES[k];
+  var map={'资产负债表':'Balance Sheet','损益表':'Profit and Loss Statement',
+    '利润表':'Profit and Loss Statement','现金流量表':'Cash Flow Statement',
+    '试算平衡表':'Trial Balance','应收账龄':'Aged Receivables','应付账龄':'Aged Payables'};
+  for(var z in map)if(s.indexOf(z)>=0)return map[z];
+  return s;
+}
+function enBasis(s){
+  if(/收付实现|现金制/.test(s))return 'Cash basis';
+  if(/权责发生|应计制/.test(s))return 'Accrual basis';
+  return s;
+}
+function enSub(s){
+  var m={'借方':'Dr','贷方':'Cr','借':'Dr','贷':'Cr','余额':'Balance'};
+  return m[String(s||'').trim()]||s;
+}
+/* 报表结构行名映射（中文界面 → 英文原文）：只替换列出的固定词，科目名称本身保持原样。
+   按长度降序匹配，避免「资产」抢先命中「总资产」；支持「总计 — XXX」「减去 XXX」前缀。
+   现金流量表结构行一并收录；括号全角/半角两种写法都映射。 */
+var ROW_EN=[
+  ['经营活动产生的（使用的）现金流','Cash flows from (used in) operating activities'],
+  ['来自（用于）投资活动的现金流量','Cash flows from (used in) investing activities'],
+  ['筹资活动产生（使用）的现金流量','Cash flows from (used in) financing activities'],
+  ['经营活动产生的(使用的)现金流','Cash flows from (used in) operating activities'],
+  ['来自(用于)投资活动的现金流量','Cash flows from (used in) investing activities'],
+  ['筹资活动产生(使用)的现金流量','Cash flows from (used in) financing activities'],
+  ['现金净增加（减少）','Net increase (decrease) in cash held'],
+  ['现金净增加(减少)','Net increase (decrease) in cash held'],
+  ['总负债与总权益','Total liabilities & equity'],
+  ['净利润（亏损）','Net profit (loss)'],
+  ['净利润(亏损)','Net profit (loss)'],
+  ['所有者权益','Equity'],
+  ['权益合计','Total equity'],
+  ['期初现金','Cash at the beginning of the period'],
+  ['期末现金','Cash at the end of the period'],
+  ['外汇收益','Foreign exchange gain'],
+  ['外汇损失','Foreign exchange loss'],
+  ['直接方法','Direct method'],
+  ['间接方法','Indirect method'],
+  ['经营活动','Operating activities'],
+  ['投资活动','Investing activities'],
+  ['融资活动','Financing activities'],
+  ['净资产','Net assets'],
+  ['总资产','Total assets'],
+  ['资产','Assets'],
+  ['负债','Liabilities'],
+  ['贷记','Credit'],
+  ['减去','Less'],
+  ['总计','Total']
+];
+function escRe(s){return String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
+function enRowName(s){
+  s=String(s||'').trim();
+  if(!s||!/[\u4e00-\u9fff]/.test(s))return s;
+  for(var i=0;i<ROW_EN.length;i++)if(s===ROW_EN[i][0])return ROW_EN[i][1];
+  /* 前缀：总计 — XXX / 减去 XXX */
+  for(var j=0;j<ROW_EN.length;j++){
+    var re=new RegExp('^'+escRe(ROW_EN[j][0])+'(\\s*[—–\\-:：]\\s*|\\s+)','');
+    if(re.test(s))s=s.replace(re,ROW_EN[j][1]+'$1');
+  }
+  /* 漏网：Total — 资产 / Total — 所有者权益 这类破折号后的结构词。
+     按分隔符切段，每段精确命中词表才替换；科目名不在词表，保持原样。 */
+  if(/[\u4e00-\u9fff]/.test(s)){
+    var parts=s.split(/(\s*[—–\-:：]\s*)/);
+    for(var k=0;k<parts.length;k++){
+      var seg=parts[k].trim();
+      if(!seg)continue;
+      for(var n=0;n<ROW_EN.length;n++){
+        if(seg===ROW_EN[n][0]){parts[k]=parts[k].replace(seg,ROW_EN[n][1]);break;}
+      }
+    }
+    s=parts.join('');
+  }
+  return s;
+}
+
+/* ===== 提取数据 ===== */
+async function doExtract(){
+  setExpBusy(true);
+  D=[];MONTHS=[];SUBS=[];META={};SINGLE=false;
+  log('[提取] 开始…');
+  try{
+    var t=getReportTarget();
+    log('[提取] 报表 document.title = '+JSON.stringify(t.title)+' | URL = '+(t.location?t.location.href.slice(0,80):'?'));
+    var hdr=t.querySelector('header.letterhead');
+    log('[提取] header.letterhead = '+(hdr?'找到':'未找到')+' | table.body = '+(t.querySelector('table.body')?'找到':'未找到'));
+    if(hdr){
+      var subj=hdr.querySelector('.subject');if(subj)META.company=subj.innerText.trim();
+      var ttl=hdr.querySelector('.title')||hdr.querySelector('h1')||hdr.querySelector('.titles h1');
+      if(ttl)META.title=ttl.innerText.trim();
+      var subs=hdr.querySelectorAll('.subtitle');
+      if(subs.length>=1)META.period=subs[0].innerText.trim();
+      if(subs.length>=2)META.basis=subs[1].innerText.trim();
+    }
+    META.title=enTitle(META.title,t);
+    META.period=enPeriod(META.period);
+    META.basis=enBasis(META.basis);
+    META.currency=await loadBaseCurrency(t);
+    syncCurrencyUI();
+    var table=t.querySelector('table.body');
+    var thead=table.querySelector('thead');
+
+    var gh=thead.querySelector('tr.group-headers');
+    var cols=thead.querySelector('tr.columns');
+    if(gh){
+      var ths=gh.querySelectorAll('th');
+      var gstart=(ths.length&&ths[0].innerText.trim()==='')?1:0;
+      for(var i=gstart;i<ths.length;i++){
+        var span=parseInt(ths[i].getAttribute('colspan')||'1',10);
+        MONTHS.push({name:enMonth(ths[i].innerText.trim())||('M'+(i-gstart+1)),span:span});
+      }
+      if(cols){
+        var cs=cols.querySelectorAll('th');
+        for(var j=1;j<cs.length;j++)SUBS.push(enSub(cs[j].innerText.trim())||('Col'+j));
+      }
+    }else if(cols){
+      SINGLE=true;
+      var cs2=cols.querySelectorAll('th');
+      for(var k=1;k<cs2.length;k++){
+        MONTHS.push({name:enMonth(cs2[k].innerText.trim())||('Col'+k),span:1});
+      }
+    }
+    if(MONTHS.length===0){
+      var firstRow=table.querySelector('tbody tr');
+      var n=firstRow?Math.max(firstRow.cells.length-1,1):1;
+      for(var q=0;q<n;q++)MONTHS.push({name:'Col'+(q+1),span:1});
+    }
+    var dataCols=SUBS.length||MONTHS.length||1;
+    if(SINGLE)VIEW='net';
+
+    var body=table.querySelector('tbody');
+    for(var r of body.rows){
+      var cls=r.className||'';
+      if(cls.indexOf('spacer')!==-1)continue;
+      if(cls.indexOf('group-header')!==-1){
+        var gt=r.cells[0];
+        var lv=0;
+        var st=gt.getAttribute('style')||'';
+        var m=st.match(/padding-inline-start:\s*(\d+)/);
+        if(m)lv=Math.round(parseInt(m[1])/20);
+        D.push({n:gt.innerText.trim(),dn:enRowName(gt.innerText.trim()),a:[],t:'grp',ind:lv});
+        continue;
+      }
+      /* Manager 原生 class 语义（来自实测报表 HTML）：
+         subtotal    = 报表顶层合计（Net assets / Total assets / Total equity /
+                       Total liabilities & equity），特征行：科目列上下都有横线 → gtotal
+         group-total = 分组内小计（Total — XXX），只有金额列有横线 → stotal
+         注意两者不可按名称猜，必须按 class 判断。 */
+      if(cls.indexOf('subtotal')!==-1){
+        var cs1=[];for(var c of r.cells)cs1.push(cellText(c));
+        D.push({n:cs1[0],dn:enRowName(cs1[0]),a:cs1.slice(1),t:'gtotal',ind:0});continue;
+      }
+      if(cls.indexOf('group-total')!==-1){
+        var cs2=[];for(var c of r.cells)cs2.push(cellText(c));
+        D.push({n:cs2[0],dn:enRowName(cs2[0]),a:cs2.slice(1),t:'stotal',ind:0});continue;
+      }
+      /* 多期间报表用 leaf total-row 标记总额行：带破折号的 Total — XXX 是分组小计，
+         不带的是顶层合计（Total assets / Total liabilities & equity）。 */
+      if(cls.indexOf('total-row')!==-1){
+        var cs3=[];for(var c of r.cells)cs3.push(cellText(c));
+        var nm=cs3[0]||'';
+        /* grand total 特征（来自 Manager 原始 JSON model.table.rows）：
+           顶层 isTotalRow=true 的行（depth=0），如 Total assets / Total liabilities & equity /
+           Net assets / Total equity —— 名称不带破折号，科目列上下都有横线。
+           小计行在嵌套层内（depth>=1），名称一律 Total — XXX / 总计 — XXX，只有金额列有横线。 */
+        var isSub=/^\s*(Total|总计|小计)\s*[—–\-:]/.test(nm);
+        D.push({n:nm,dn:enRowName(nm),a:cs3.slice(1),t:isSub?'stotal':'gtotal',ind:0});continue;
+      }
+      var cells=[];
+      for(var cc of r.cells)cells.push(cellText(cc));
+      if(!cells[0])continue;
+      var st2=r.cells[0].getAttribute('style')||'';
+      var m2=st2.match(/padding-inline-start:\s*(\d+)/);
+      var ind=m2?Math.round(parseInt(m2[1])/20):0;
+      // 每个金额列各有自己的穿透链接（多期间报表逐月不同），全部保存用于展开
+      var links=[];
+      for(var li=1;li<r.cells.length;li++)links.push(cellHref(r.cells[li])||null);
+      D.push({n:cells[0],dn:enRowName(cells[0]),a:cells.slice(1),t:'item',ind:ind,link:links[0]||null,links:links});
+    }
+
+    var seg=document.getElementById('viewSeg');
+    if(SINGLE){seg.style.display='none';}else{seg.style.display='inline-flex';}
+    render();
+    log('提取完成：'+D.length+' 行 | 列 '+MONTHS.length+' 个 | 金额列 '+dataCols+' 个 | '+(SINGLE?'单层表头(净额)':'双层表头(明细/净额)'));
+    var kc={title:0,total:0,summary:0,item:0,drill:0};
+    D.forEach(function(r){kc[rowKind(r)]++;});
+    log('[识别] 标题 '+kc.title+' / 汇总行 '+kc.total+' / 合计行 '+kc.summary+' / 明细科目 '+kc.item+' / 辅助项明细行 '+kc.drill);
+    var itemNames=D.filter(function(r){return r.t==='item';}).slice(0,8).map(function(r){return r.n;});
+    log('[提取] 前8个明细行: '+itemNames.join(' | '));
+
+    // 异步加载主数据 + 穿透探测（不阻塞报表展示）
+    await loadMasterData();
+    log('明细行主数据归类：'+D.filter(function(r){return r.t==='item'&&classifyByName(r.n).length;}).length+' / '+D.filter(function(r){return r.t==='item';}).length+' 行已匹配');
+    await probeDrilldowns();
+    // 恢复上次展开选择（只保留本报表仍可展开的科目）
+    var restored=false;
+    EXPANDED={};
+    try{
+      var saved=JSON.parse(localStorage.getItem(EXP_SK)||'[]');
+      var valid={};
+      saved.forEach(function(k){if(DRILL[k])valid[k]=true;});
+      if(Object.keys(valid).length){EXPANDED=valid;restored=true;}
+    }catch(e){}
+    renderExpandUI();
+    // DRILL 在探测前为空；若恢复了上次展开选择，需重建子行并隐藏父科目余额
+    if(restored)applyExpansion();else render();
+  }catch(e){log('错误: '+e.message);setExpBusy(false);}
+}
+
+function setView(v){
+  if(SINGLE&&v==='detail')return;
+  VIEW=v;
+  document.getElementById('vDetail').classList.toggle('on',v==='detail');
+  document.getElementById('vNet').classList.toggle('on',v==='net');
+  render();
+}
+
+function sheetName(){
+  var raw=META.title||META.sheet||META.period||META.company||'Report';
+  raw=String(raw).replace(/[\u0000-\u001F]/g,' ')
+      .replace(/[\\\/\*\?\[\]:]/g,'')
+      .replace(/\s+/g,' ')
+      .trim();
+  if(raw.length>31)raw=raw.slice(0,31).trim();
+  return raw||'Report';
+}
+
+/* 从 "Total — XXX" / "总计 — XXX" 里取出科目名 XXX（兼容中英文破折号与空格） */
+function totalBaseName(n){
+  var m=String(n).match(/^\s*(?:Total|总计|小计)\s*[—–\-:]\s*(.+?)\s*$/i);
+  return m?m[1]:null;
+}
+/* 按「合计显示」配置生成渲染行：
+   - showTotals 开：原样返回 D
+   - 关 + merge：把总计金额移到同名科目行，跳过总计行（配对不到的保留，避免金额丢失）
+   - 关 + hide：跳过所有总计行（金额随之不显示）
+   返回浅拷贝，不改动原始 D。 */
+function buildRenderRows(){
+  // 展开小计行（_drillTotal）只跟随「合计显示」这一个开关：
+  // 勾选→显示；取消→直接剔除。始终不参与下面的 merge/hide 子选项。
+  var show=isOn('showTotals');
+  var src=show?D:D.filter(function(r){return !r._drillTotal;});
+  if(show)return src;
+  var mode=selV('totalMode')||'merge';
+  var isTotal=function(r){return r.t==='gtotal'||r.t==='stotal';};
+  // 科目名 -> 行（grp 或 item），用于 merge 配对；同名取第一个；跳过客商子行
+  var byName={};
+  src.forEach(function(r){
+    if(r._drill)return;
+    if(isTotal(r))return;
+    if(r.t!=='item'&&r.t!=='grp')return;
+    if(!byName[r.n])byName[r.n]=r;
+  });
+  var out=[];
+  src.forEach(function(r){
+    if(!isTotal(r)){out.push(r);return;}
+    var base=totalBaseName(r.n);
+    if(mode==='merge'&&base&&byName[base]){
+      // 浅拷贝目标行，填入总计金额（保留原行样式/缩进），标记来源总计行
+      var t=Object.assign({},byName[base]);
+      t.a=(r.a||[]).slice();
+      t._mergedTotal=true;
+      // 若同名科目行已在 out 中（先于总计行出现），替换它
+      var idx=-1;
+      for(var i=0;i<out.length;i++){if(out[i]===byName[base]){idx=i;break;}}
+      if(idx>=0)out[idx]=t; else out.push(t);
+      return;
+    }
+    if(mode==='merge'){out.push(r);return;} // 配对不到：保留原总计行
+    // hide：跳过
+  });
+  return out;
+}
+
+/* 空白金额区一律拆成独立单元格，不用 colspan——否则 Excel 粘贴「保留格式」时会把空白区合并 */
+function blankAmtHTML(n,style){var s='';for(var i=0;i<n;i++)s+='<td class="amt" style="'+style+'"></td>';return s;}
+
+function buildExcelHTML(){
+  var hideZero=isOn('hideZero');
+  var detail=VIEW==='detail';
+  var perMonth=detail?2:1;
+  var dataCols=detail?SUBS.length:MONTHS.length;
+  var totalCols=dataCols+1;
+  var R=buildRenderRows();
+
+  var h='';
+  h+='<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">';
+  h+='<head><meta charset="utf-8">';
+  h+='<!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet>';
+  h+='<x:Name>'+esc(sheetName())+'</x:Name>';
+  h+='<x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions>';
+  h+='</x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->';
+  h+='<style>';
+  h+='table{border-collapse:collapse;font-family:Arial,sans-serif;font-size:10pt;color:#000!important;width:100%;}';
+  h+='td,th{padding:4px 8px;border:none;vertical-align:middle;white-space:nowrap;color:#000!important;}';
+  h+='.hdr{font-weight:bold;border-bottom:2px solid #333;font-size:9pt;color:#555;}';
+  h+='.mth{font-weight:bold;border-bottom:1px solid #888;font-size:9pt;color:#333;text-align:center;}';
+  h+='.amt{text-align:right;font-family:Arial,sans-serif;font-size:10pt;font-variant-numeric:tabular-nums;}';
+  h+='.total{font-weight:bold;}';
+  /* 小计行：上下合计线只画在金额列，科目列（.firstcol）不画线 —— 跟随 Manager 原生样式 */
+  h+='.total td.amt{border-top:1px solid #333;border-bottom:1px solid #333;}';
+  /* grand total（最终合计）：上下横线贯穿整行，科目列也有 —— 跟随 Manager 原生样式 */
+  h+='.total.grand td{border-top:1px solid #333;border-bottom:1px solid #333;}';
+  h+='</style></head><body><table>';
+
+  /* 报表抬头保持 Manager 原生样式，不受「标题行」设置影响 */
+  h+='<tr><td colspan="'+totalCols+'" style="text-align:center;font-size:18pt;font-weight:bold;padding:10px 0;">'+esc(META.company||'')+'</td></tr>';
+  if(META.title)h+='<tr><td colspan="'+totalCols+'" style="text-align:center;font-size:13pt;font-weight:bold;color:#1a3a5c!important;padding:2px 0 4px;">'+esc(META.title)+'</td></tr>';
+  if(META.period)h+='<tr><td colspan="'+totalCols+'" style="text-align:center;font-size:10pt;color:#666;padding:2px 0;">'+esc(META.period)+'</td></tr>';
+  var cur=(isOn('showCurrency')&&META.currency)?currencyLabel():'';
+  if(META.basis)h+='<tr><td colspan="'+totalCols+'" style="text-align:center;font-size:9pt;color:#999;padding:'+(cur?'2px 0':'2px 0 8px')+';">'+esc(META.basis)+'</td></tr>';
+  if(cur)h+='<tr><td colspan="'+totalCols+'" style="text-align:center;font-size:9pt;color:#999;padding:2px 0 8px;">'+esc(cur)+'</td></tr>';
+
+  /* 「标题行」样式只作用于表格表头（Item / 月份 / 借贷列）。
+     内联样式覆盖 .mth/.hdr 的 font-weight:bold，取消勾选即恢复常规字重。 */
+  var ts=getStyle('title');
+  var thSt=(ts.bg?'background:'+ts.bg+';':'')+'font-weight:'+(ts.bold?'700':'400')+';'+
+           (ts.underline?'text-decoration:underline;':'text-decoration:none;')+
+           (ts.color?'color:'+ts.color+'!important;':'');
+  h+='<tr><th class="mth corner firstcol" style="text-align:left;border-bottom:1px solid #888;'+thSt+'">Item</th>';
+  for(var mi=0;mi<MONTHS.length;mi++){
+    var mspan=detail?MONTHS[mi].span:1;
+    h+='<th class="mth" colspan="'+mspan+'" style="'+thSt+'">'+esc(MONTHS[mi].name)+'</th>';
+  }
+  h+='</tr>';
+  if(detail){
+    h+='<tr><th class="hdr corner firstcol" style="text-align:right;'+thSt+'"></th>';
+    for(var s=0;s<SUBS.length;s++)h+='<th class="hdr" style="text-align:right;'+thSt+'">'+esc(SUBS[s])+'</th>';
+    h+='</tr>';
+  }
+
+  for(var i=0;i<R.length;i++){
+    var r=R[i],k=rowKind(r),st=k?getStyle(k):{bold:false,underline:false,bg:'',color:''};
+    var bg=st.bg?'background:'+st.bg+';':'';
+    /* 显式写出 font-weight:400，否则 .total{font-weight:bold} 会让取消勾选无效 */
+    var fw='font-weight:'+(st.bold?'700':'400')+';';
+    var ul=st.underline?'text-decoration:underline;':'text-decoration:none;';
+    var fc=st.color?'color:'+st.color+'!important;':'';
+    /* 汇总行 / 合计行 / 展开小计的 0 值保留显示，避免合计区出现大片空白 */
+    var hz=hideZero && !(k==='total'||k==='summary'||r._drillTotal);
+    var px=r.ind*20+10;
+    var rc=r.t==='grp'?'grp':r.t==='gtotal'?'total grand':(r.t==='stotal')?'total':'';
+    h+='<tr class="'+rc+'">';
+    h+='<td class="firstcol" style="padding-left:'+px+'px;'+bg+fw+ul+fc+'">'+esc(r.dn||r.n)+'</td>';
+
+    if(r.t==='grp'&&!r._mergedTotal){
+      h+=blankAmtHTML(dataCols,bg+fw+ul+fc)+'</tr>';
+      continue;
+    }
+    if(r.t==='item'&&EXPANDED[r.n]&&DRILL[r.n]){
+      // 仅已展开的科目：名称照常显示，汇总余额留空（金额由客商子行承担，避免重复）。
+      // 未展开的可展开科目照常显示 Manager 原余额。
+      h+=blankAmtHTML(dataCols,bg+fw+ul+fc)+'</tr>';
+      continue;
+    }
+    if(detail){
+      if(r._drill){
+        // 客商行是净额余额，无借/贷拆分：放最后一列，其余留空
+        for(var c=0;c<SUBS.length;c++){
+          var dv=(c===SUBS.length-1)?esc(r.a[0]||''):'';
+          h+='<td class="amt" style="'+bg+fw+ul+fc+negStyle(dv)+'">'+dv+'</td>';
+        }
+      }else{
+        for(var c=0;c<SUBS.length;c++){
+          var v=r.a[c]||'';
+          if(hz&&(v===''||num(v)===0))v='';
+          h+='<td class="amt" style="'+bg+fw+ul+fc+negStyle(v)+'">'+esc(v)+'</td>';
+        }
+      }
+    }else if(SINGLE){
+      for(var mm=0;mm<MONTHS.length;mm++){
+        var raw=r.a[mm]||'';
+        var out;
+        if(r._drill){
+          // 客商行：buildDrillRows 已校准符号并格式化为纯数字（零余额已过滤）
+          out=esc(raw);
+        }else{
+          var n=num(raw);
+          out=(raw!=='' && n===null)?esc(raw):fmt(n);
+          if(hz && n===0) out='';
+        }
+        h+='<td class="amt" style="'+bg+fw+ul+fc+negStyle(out)+'">'+out+'</td>';
+      }
+    }else{
+      for(var mm=0;mm<MONTHS.length;mm++){
+        var dIdx=mm*2, cIdx=mm*2+1;
+        var dnum=num(r.a[dIdx]), cnum=num(r.a[cIdx]);
+        var net=null;
+        if(dnum!=null||cnum!=null)net=(cnum||0)-(dnum||0);
+        var out=fmt(net);
+        if(hz&&out==='')out='';
+        h+='<td class="amt" style="'+bg+fw+ul+fc+negStyle(net)+'">'+out+'</td>';
+      }
+    }
+    h+='</tr>';
+  }
+
+  h+='</table></body></html>';
+  return h;
+}
+
+/* 解析穿透页余额文本 → {abs, dir, val}
+   dir: 借/Dr = +1, 贷/Cr = -1, 无方向 = 0
+   abs: 绝对值；val = dir*abs（原始带符号值）
+   英文: "US$ 38,187.00 Cr" → abs=38187, dir=-1
+   中文: "贷 US$ 38,187.00" → abs=38187, dir=-1
+         "借 US$ 770.53"    → abs=770.53, dir=+1
+         "US$ 0.00"         → abs=0, dir=0 */
+function parseBal(raw){
+  raw=String(raw||'').trim();
+  var dir=0;
+  var pre=raw.match(/^\s*(借|贷)/);
+  var suf=raw.match(/(借|贷|Dr|Cr)\s*$/i);
+  if(pre)dir=(pre[1]==='借')?1:-1;
+  else if(suf){var s=suf[1].toLowerCase();dir=(s==='借'||s==='dr')?1:-1;}
+  var numPart=raw.replace(/[^\d.,()\-]/g,'').trim();
+  var neg=false;
+  if(/^\(.*\)$/.test(numPart)){neg=true;numPart=numPart.slice(1,-1);}
+  var v=parseFloat(numPart.replace(/,/g,''));
+  if(isNaN(v))v=0;
+  if(neg)v=-v;
+  // 若文本既无方向词也带负号，用数值符号兜底
+  if(dir===0&&v!==0)dir=v>0?1:-1;
+  var abs=Math.abs(v);
+  return {abs:abs,dir:dir,val:dir*abs};
+}
+
+function render(){
+  var html=buildExcelHTML()
+    .replace(/ xmlns:o=".*?"/g,'')
+    .replace(/ xmlns:x=".*?"/g,'')
+    .replace(/<!--\[if gte mso.*?<\!\[endif\]-->/gs,'');
+  var pv=document.getElementById('pv');
+  pv.innerHTML=html;
+  var st=document.createElement('style');
+  st.textContent=
+    /* border-collapse:collapse：相邻行的上/下边框自动合并为一条。
+       若用 separate，相邻小计行各自的 border-bottom + border-top 会叠成双线（截图中 4px 粗线）。
+       外框用 outline 而非 border：collapse 下 table border 会扩散成单元格网格线。 */
+    '#pv table{border-collapse:collapse;width:auto;'+
+    'outline:1px solid #d5dbe3;border-radius:6px;background:#fff;}'+
+    '#pv th.mth,#pv th.hdr{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #888;}'+
+    '#pv td:first-child{position:sticky;left:0;background:#fff;z-index:1;border-right:1px solid #ccc;}'+
+    '#pv th.corner{position:sticky;left:0;top:0;z-index:8;background:#fff;border-right:1px solid #ccc;border-bottom:1px solid #888;}'+
+    '#pv .firstcol{width:var(--fcw,260px);min-width:var(--fcw,260px);max-width:var(--fcw,260px);'+
+    'white-space:normal!important;word-break:break-word;overflow-wrap:break-word;overflow:hidden;}'+
+    '#pv td.firstcol,#pv th.firstcol{padding-right:10px;}'+
+    /* 行悬停提示：淡蓝高亮当前整行，含 sticky 首列；比边框 #d5dbe3 / 标题底色 #f0f4f8 明显更深，便于区分；仅作用于预览，不进导出 */
+    '#pv tr:hover>td{background:#cfe0f3!important;}';
+  pv.appendChild(st);
+  pv.style.display='block';
+  /* 首列按内容自适应：取所有首列单元格「单行渲染宽度」的最大值，夹在 [150,440]px。
+     留 min 防止纯空/短名称列过窄，留 max 防止超长名称撑爆面板（超出则换行）。 */
+  function fitFirstCol(){
+    var cells=pv.querySelectorAll('.firstcol');
+    if(!cells.length)return;
+    var cv=document.createElement('canvas'),ctx=cv.getContext&&cv.getContext('2d');
+    var max=0;
+    cells.forEach(function(c){
+      var w;
+      if(ctx){
+        var cs=getComputedStyle(c);
+        ctx.font=(cs.fontStyle||'normal')+' '+(cs.fontWeight||'400')+' '+
+                 (cs.fontSize||'10pt')+' '+(cs.fontFamily||'Arial');
+        var padL=parseFloat(cs.paddingLeft)||0,padR=parseFloat(cs.paddingRight)||0;
+        w=ctx.measureText(c.textContent||'').width+padL+padR;
+      }else{
+        w=(c.scrollWidth||0)+8;
+      }
+      if(w>max)max=w;
+    });
+    var px=Math.round(Math.max(150,Math.min(440,max+6)));
+    pv.style.setProperty('--fcw',px+'px');
+  }
+  function stickHeader(){
+    var monthTh=pv.querySelector('th.mth');
+    if(!monthTh)return;
+    var h=0;
+    monthTh.closest('tr').querySelectorAll('th').forEach(function(th){
+      var hh=th.getBoundingClientRect?th.getBoundingClientRect().height:(th.offsetHeight||0);
+      if(hh>h)h=hh;
+    });
+    var hdrTh=pv.querySelector('th.hdr');
+    if(hdrTh&&h>0){
+      var top=Math.ceil(h)+'px';
+      hdrTh.closest('tr').querySelectorAll('th').forEach(function(th){th.style.top=top;});
+    }
+  }
+  requestAnimationFrame(function(){requestAnimationFrame(function(){fitFirstCol();stickHeader();});});
+  if(document.fonts&&document.fonts.ready){document.fonts.ready.then(function(){fitFirstCol();stickHeader();});}
+  setTimeout(function(){fitFirstCol();stickHeader();},120);
+}
+
+function copyFromPreview(){
+  var html=buildExcelHTML();
+  navigator.clipboard.write([
+    new ClipboardItem({'text/html':new Blob([html],{type:'text/html'})})
+  ]).then(function(){log('✅ 已复制（'+(VIEW==='detail'?'明细':'净额')+'视图）');});
+}
+
+/* ===== 真正 XLSX 导出：手写最小 OOXML + store ZIP，无外部依赖 =====
+   旧版把 HTML 存成 .xls，Excel 会因「内容格式与扩展名不匹配」报警告。
+   这里直接生成 .xlsx（OOXML），避免警告；样式/负数格式/合并单元格/列宽均保留。 */
+function xesc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function xcol(n){var s='';while(n>0){n--;s=String.fromCharCode(65+n%26)+s;n=Math.floor(n/26);}return s;}
+var CRC_T=(function(){var t=new Uint32Array(256);for(var n=0;n<256;n++){var c=n;for(var k=0;k<8;k++)c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1);t[n]=c>>>0;}return t;})();
+function crc32(u8){var c=0xFFFFFFFF;for(var i=0;i<u8.length;i++)c=CRC_T[(c^u8[i])&0xFF]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+function utf8b(s){
+  if(typeof TextEncoder!=='undefined')return new TextEncoder().encode(s);
+  var a=[],c;for(var i=0;i<s.length;i++){c=s.charCodeAt(i);
+    if(c<128)a.push(c);else if(c<2048)a.push(192|c>>6,128|c&63);
+    else a.push(224|c>>12,128|(c>>6)&63,128|c&63);}return new Uint8Array(a);
+}
+/* store（不压缩）ZIP 打包：files=[{name,data:Uint8Array}] → Uint8Array[]（Blob parts） */
+function zipStore(files){
+  var parts=[],central=[],offset=0;
+  files.forEach(function(f){
+    var name=utf8b(f.name),data=f.data,crc=crc32(data);
+    var lh=new Uint8Array(30+name.length),v=new DataView(lh.buffer);
+    v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint16(6,0x0800,true);
+    v.setUint16(8,0,true);v.setUint16(10,0,true);v.setUint16(12,0x21,true);
+    v.setUint32(14,crc,true);v.setUint32(18,data.length,true);v.setUint32(22,data.length,true);
+    v.setUint16(26,name.length,true);v.setUint16(28,0,true);lh.set(name,30);
+    parts.push(lh,data);
+    var ch=new Uint8Array(46+name.length),cv=new DataView(ch.buffer);
+    cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);
+    cv.setUint16(8,0x0800,true);cv.setUint16(10,0,true);cv.setUint16(12,0,true);
+    cv.setUint16(14,0,true);cv.setUint32(16,crc,true);cv.setUint32(20,data.length,true);
+    cv.setUint32(24,data.length,true);cv.setUint16(28,name.length,true);
+    cv.setUint16(30,0,true);cv.setUint16(32,0,true);cv.setUint16(34,0,true);
+    cv.setUint16(36,0,true);cv.setUint32(38,0,true);cv.setUint32(42,offset,true);
+    ch.set(name,46);central.push(ch);offset+=lh.length+data.length;
+  });
+  var cdSize=0;central.forEach(function(c){cdSize+=c.length;});
+  var eo=new Uint8Array(22),ev=new DataView(eo.buffer);
+  ev.setUint32(0,0x06054b50,true);ev.setUint16(4,0,true);ev.setUint16(6,0,true);
+  ev.setUint16(8,files.length,true);ev.setUint16(10,files.length,true);
+  ev.setUint32(12,cdSize,true);ev.setUint32(16,offset,true);ev.setUint16(20,0,true);
+  return parts.concat(central,[eo]);
+}
+/* 生成 OOXML 各部分：返回 [{name,data:Uint8Array}] */
+function buildXlsxParts(){
+  var hideZero=isOn('hideZero'),detail=VIEW==='detail';
+  var dataCols=detail?SUBS.length:MONTHS.length,totalCols=dataCols+1;
+  var R=buildRenderRows(),neg=selV('negFmt')||'paren';
+  var numFmts=[{id:164,code:'#,##0.00;(#,##0.00)'},{id:165,code:'#,##0.00;[Red](#,##0.00)'},
+               {id:166,code:'#,##0.00;-#,##0.00'},{id:167,code:'#,##0.00;[Red]-#,##0.00'}];
+  function numId(){return neg==='minus'?166:neg==='minus-red'?167:neg==='paren-red'?165:164;}
+  var hex=function(c){return String(c||'').replace(/[#!]/g,'').trim();};
+  var fonts=[{b:0,u:0,c:'',z:10,n:'Arial'}],fontIx={'0|0||10|Arial':0};
+  function font(b,u,c,z,n){z=z||10;n=n||'Arial';var k=(b?1:0)+'|'+(u?1:0)+'|'+hex(c)+'|'+z+'|'+n;
+    if(fontIx[k]!=null)return fontIx[k];var i=fonts.length;fontIx[k]=i;fonts.push({b:!!b,u:!!u,c:hex(c),z:z,n:n});return i;}
+  var fills=[{c:''},{c:'gray125'}],fillIx={'':0};
+  function fill(c){c=hex(c);if(fillIx[c]!=null)return fillIx[c];var i=fills.length;fillIx[c]=i;fills.push({c:c});return i;}
+  var borders=[{t:0,b:0}],borderIx={'0|0':0};
+  function border(t,b){var k=(t?1:0)+'|'+(b?1:0);if(borderIx[k]!=null)return borderIx[k];
+    var i=borders.length;borderIx[k]=i;borders.push({t:!!t,b:!!b});return i;}
+  var xfs=[],xfIx={};
+  function xf(o){var k=[o.nf||0,o.f||0,o.fi||0,o.bd||0,o.al||'left',o.ind||0].join('|');
+    if(xfIx[k]!=null)return xfIx[k];var i=xfs.length;xfIx[k]=i;xfs.push(o);return i;}
+  function cell(v,o){o=o||{};var isn=!!o.num;
+    return {v:v,num:isn,span:o.span||1,
+      s:xf({nf:isn?numId():0,f:font(o.bold,o.underline,o.color,o.size,o.name),fi:fill(o.bg),
+            bd:border(o.borderTop,o.borderBottom),al:o.align||'left',ind:o.indent||0})};}
+  var rowXml=[],merges=[],rn=1;
+  function addRow(cells){var x='<row r="'+rn+'">',col=1;
+    cells.forEach(function(c){
+      /* 空白单元格不合并：拆成多个独立空单元格，避免空白行出现合并单元格 */
+      var span=(!c.num&&c.v==='')?1:(c.span||1),ref=xcol(col)+rn;
+      if(span>1)merges.push(ref+':'+xcol(col+span-1)+rn);
+      for(var q=0;q<span;q++){
+        var cref=xcol(col+q)+rn;
+        x+='<c r="'+cref+'" s="'+c.s+'"'+(c.num?'':' t="inlineStr"')+'>'+
+           (c.num?'<v>'+c.v+'</v>':'<is><t xml:space="preserve">'+xesc(c.v)+'</t></is>')+'</c>';
+      }
+      col+=span;});
+    rowXml.push(x+'</row>');rn++;}
+  function metaRow(text,size,bold,color){if(!text)return;
+    addRow([cell(text,{size:size,bold:bold,color:color,align:'center',span:totalCols})]);}
+  metaRow(META.company||'',18,true,'');
+  metaRow(META.title||'',13,true,'1a3a5c');
+  metaRow(META.period||'',10,false,'666666');
+  metaRow(META.basis||'',9,false,'999999');
+  var cur=(isOn('showCurrency')&&META.currency)?currencyLabel():'';
+  if(cur)metaRow(cur,9,false,'999999');
+  var ts=getStyle('title');
+  function headOpt(){return {size:9,bold:ts.bold,underline:ts.underline,color:ts.color,bg:ts.bg};}
+  var hc=[cell('Item',Object.assign(headOpt(),{align:'left'}))];
+  for(var mi=0;mi<MONTHS.length;mi++)hc.push(cell(MONTHS[mi].name,Object.assign(headOpt(),{align:'center',span:detail?MONTHS[mi].span:1})));
+  addRow(hc);
+  if(detail){var sc=[cell('',Object.assign(headOpt(),{align:'right'}))];
+    SUBS.forEach(function(s){sc.push(cell(s,Object.assign(headOpt(),{align:'right'})));});addRow(sc);}
+  function amount(r,ci){
+    if(detail){if(r._drill)return ci===SUBS.length-1?num(r.a[0]):null;var v=r.a[ci]||'';return v===''?null:num(v);}
+    if(SINGLE){if(r._drill)return num(r.a[ci]);var raw=r.a[ci]||'';return raw===''?null:num(raw);}
+    var d=num(r.a[ci*2]),c=num(r.a[ci*2+1]);return (d==null&&c==null)?null:(c||0)-(d||0);
+  }
+  R.forEach(function(r){
+    var k=rowKind(r),st=k?getStyle(k):{bold:false,underline:false,bg:'',color:''};
+    var hz=hideZero&&!(k==='total'||k==='summary'||r._drillTotal);
+    var base=Object.assign({},st,{indent:r.ind*2,borderTop:r.t==='gtotal',borderBottom:r.t==='gtotal'});
+    var cells=[cell(r.dn||r.n,Object.assign({},base,{align:'left'}))];
+    if((r.t==='grp'&&!r._mergedTotal)||(r.t==='item'&&EXPANDED[r.n]&&DRILL[r.n])){
+      cells.push(cell('',Object.assign({},base,{span:dataCols})));addRow(cells);return;}
+    var ncol=detail?SUBS.length:MONTHS.length;
+    for(var ci=0;ci<ncol;ci++){
+      var n=amount(r,ci),isTotal=(r.t==='stotal'||r._drillTotal);
+      if(n==null||(hz&&n===0)){cells.push(cell('',Object.assign({},base,{align:'right',borderTop:isTotal?true:base.borderTop,borderBottom:isTotal?true:base.borderBottom})));continue;}
+      cells.push(cell(n,{num:true,align:'right',bold:st.bold,underline:st.underline,color:st.color,bg:st.bg,
+        borderTop:isTotal?true:base.borderTop,borderBottom:isTotal?true:base.borderBottom}));
+    }
+    addRow(cells);
+  });
+  var firstW=Math.max(28,Math.min(56,Math.round((META.company||'').length*1.6)));
+  var cols='<cols><col min="1" max="1" width="'+firstW+'" customWidth="1"/>'+
+           '<col min="2" max="'+totalCols+'" width="15" customWidth="1"/></cols>';
+  var sheet='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
+    '<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>'+cols+
+    '<sheetData>'+rowXml.join('')+'</sheetData>'+
+    (merges.length?'<mergeCells count="'+merges.length+'">'+merges.map(function(m){return '<mergeCell ref="'+m+'"/>';}).join('')+'</mergeCells>':'')+
+    '</worksheet>';
+  var styles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+    '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
+    '<numFmts count="'+numFmts.length+'">'+numFmts.map(function(n){return '<numFmt numFmtId="'+n.id+'" formatCode="'+xesc(n.code)+'"/>';}).join('')+'</numFmts>'+
+    '<fonts count="'+fonts.length+'">'+fonts.map(function(f){return '<font>'+(f.b?'<b/>':'')+(f.u?'<u/>':'')+
+      '<sz val="'+f.z+'"/>'+(f.c?'<color rgb="FF'+f.c+'"/>':'<color theme="1"/>')+'<name val="'+f.n+'"/></font>';}).join('')+'</fonts>'+
+    '<fills count="'+fills.length+'">'+fills.map(function(f,i){return i===0?'<fill><patternFill patternType="none"/></fill>':
+      i===1?'<fill><patternFill patternType="gray125"/></fill>':
+      '<fill><patternFill patternType="solid"><fgColor rgb="FF'+f.c+'"/><bgColor indexed="64"/></patternFill></fill>';}).join('')+'</fills>'+
+    '<borders count="'+borders.length+'">'+borders.map(function(b){return '<border><left/><right/>'+
+      (b.t?'<top style="thin"><color rgb="FF333333"/></top>':'<top/>')+
+      (b.b?'<bottom style="thin"><color rgb="FF333333"/></bottom>':'<bottom/>')+'<diagonal/></border>';}).join('')+'</borders>'+
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'+
+    '<cellXfs count="'+xfs.length+'">'+xfs.map(function(x){return '<xf numFmtId="'+(x.nf||0)+'" fontId="'+(x.f||0)+
+      '" fillId="'+(x.fi||0)+'" borderId="'+(x.bd||0)+'" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">'+
+      '<alignment horizontal="'+x.al+'" vertical="center"'+(x.ind?' indent="'+x.ind+'"':'')+'/></xf>';}).join('')+'</cellXfs>'+
+    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  var sname=sheetName();
+  var files=[
+    {name:'[Content_Types].xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'+
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'+
+      '<Default Extension="xml" ContentType="application/xml"/>'+
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+
+      '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'+
+      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'},
+    {name:'_rels/.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+    {name:'xl/workbook.xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+      '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'+
+      '<sheets><sheet name="'+xesc(sname)+'" sheetId="1" r:id="rId1"/></sheets></workbook>'},
+    {name:'xl/_rels/workbook.xml.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'+
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
+    {name:'xl/styles.xml',data:styles},
+    {name:'xl/worksheets/sheet1.xml',data:sheet}
+  ];
+  return files.map(function(f){return {name:f.name,data:utf8b(f.data)};});
+}
+/* 文件名：标题 - 期间.xlsx，保留可读空格，仅清理非法字符 */
+function exportFileName(){
+  var cl=function(s){return String(s||'').replace(/[\\\/\*\?\[\]:]/g,'').replace(/\s+/g,' ').trim();};
+  var t=cl(META.title)||'Report',p=cl(META.period),n=t+(p?' - '+p:'');
+  if(n.length>80)n=n.slice(0,80).trim();
+  return n+'.xlsx';
+}
+function doExport(){
+  if(D.length===0){log('没有数据');return;}
+  var fname=exportFileName();
+  var blob=new Blob(zipStore(buildXlsxParts()),{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  var url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=fname;document.body.appendChild(a);a.click();document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  log('✅ 已导出: '+fname);
+}
+
+function showHTML(){openHTML();}
+function openHTML(){
+  closeMenus();
+  var doc=getReportTarget();
+  var t=doc.querySelector('table.body');
+  if(!t){alert('未找到 table.body');return;}
+  var hdr=doc.querySelector('header.letterhead');
+  var out='';
+  if(hdr){
+    out+='<!-- ===== header.letterhead（已抓到标题区）===== -->\n';
+    out+=hdr.outerHTML+'\n\n';
+  }else{
+    out+='<!-- ===== ⚠ 未抓到 header.letterhead：公司名/报表标题/期间缺失 =====\n';
+    out+='     完整报表页在 table 之前有 <header class="letterhead">，含：\n';
+    out+='       <div class="subject">公司名</div>\n';
+    out+='       <div class="title">报表标题(如 Trial Balance)</div>\n';
+    out+='       <div class="subtitle">期间</div> <div class="subtitle">会计基础</div>\n';
+    out+='     当前只取到了下面的 table，标题区未被复制进来。 -->\n\n';
+  }
+  out+='<!-- ===== table.body ===== -->\n'+t.outerHTML;
+  document.getElementById('htmlArea').value=out;
+  document.getElementById('htmlMask').style.display='flex';
+  log(hdr?'✅ 原始HTML已含 letterhead 标题区':'⚠ 原始HTML缺 letterhead，仅 table（标题/公司名/期间留空，不做推断）');
+}
+function closeHTML(){document.getElementById('htmlMask').style.display='none';}
+function copyHTML(){var ta=document.getElementById('htmlArea');ta.select();document.execCommand('copy');alert('已复制！');}
+
+/* ===== 导出下拉（按钮旁） ===== */
+function closeMenus(){var m=document.getElementById('expMenu');if(m)m.style.display='none';}
+function toggleExport(e){
+  if(e&&e.stopPropagation)e.stopPropagation();
+  var m=document.getElementById('expMenu');
+  m.style.display=(m.style.display==='flex')?'none':'flex';
+}
+document.addEventListener('click',function(e){
+  var m=document.getElementById('expMenu');
+  if(m&&m.style.display==='flex'&&!(e.target.closest&&e.target.closest('.pop-anchor')))m.style.display='none';
+});
+/* 把「抬头区（公司名/标题/期间/基础）+ 表头行」一起包进 <thead>，使打印跨页时抬头自动重复。
+   注意：必须包含公司名等抬头行，否则只包表头行时浏览器会把 <thead> 提到表格最前，
+   导致表头跑到公司名上方（真实渲染验证发现的排版错乱）。仅用于 PDF/预览，不改 Excel 导出结构。 */
+function pdfWrapThead(html){
+  // 起点：表格内第一个 <tr>（公司名抬头行）；终点：mth 表头行（及 detail 子表头行）
+  var first=html.indexOf('<tr>');
+  if(first<0)return html;
+  var re=/<tr><th class="mth corner[\s\S]*?<\/tr>/g;
+  re.lastIndex=first;
+  var m=re.exec(html);
+  if(!m)return html;
+  var end=m.index+m[0].length;
+  var m2=html.slice(end).match(/^\s*<tr><th class="hdr corner[\s\S]*?<\/tr>/);
+  if(m2)end+=m2[0].length;
+  return html.slice(0,first)+'<thead>'+html.slice(first,end)+'</thead>'+html.slice(end);
+}
+
+/* 打印 / 另存为 PDF：主文档承载报表 + window.print()（Chrome 下即原生打印预览，可另存为 PDF）。
+   custom button 的 iframe 里 window.open 会被拦截，故不用弹窗；
+   @media print 让打印时只输出报表，不打印插件界面。 */
+function ensurePrintShell(){
+  var root=document.getElementById('__print_root');
+  if(root)return root;
+  root=document.createElement('div');
+  root.id='__print_root';
+  document.body.appendChild(root);
+  var st=document.createElement('style');
+  st.id='__print_shell_css';
+  st.textContent=
+    '#__print_root{display:none}'+
+    '@media print{'+
+    'body>*:not(#__print_root){display:none!important}'+
+    '#__print_root{display:block!important;position:static!important}'+
+    '}';
+  (document.head||document.documentElement).appendChild(st);
+  return root;
+}
+/* 打开/关闭应用内打印预览 */
+function openPrintPreview(){
+  if(D.length===0){log('没有数据');return;}
+  closeMenus();
+  var f=document.getElementById('printPrevFrame');
+  if(f)f.srcdoc=buildPrintPreviewHTML();
+  document.getElementById('printPrevMask').style.display='flex';
+}
+function closePrintPreview(){document.getElementById('printPrevMask').style.display='none';}
+
+/* 打印专用 CSS（导出与预览共用，保证所见即所得） */
+function pdfPrintCSS(){
+  return '<style>@page{size:A4 landscape;margin:10mm}'+
+         'html,body{background:#fff}'+
+         /* 与预览一致：表格按内容收紧，不强制铺满页面 */
+         'table{width:auto!important;margin:0 auto}'+
+         /* 跨页重复表头 + 避免单行被分页切断 */
+         'thead{display:table-header-group}'+
+         'tr{page-break-inside:avoid;break-inside:avoid}'+
+         'td,th{white-space:nowrap}</style>';
+}
+/* 应用内预览 HTML：iframe srcdoc 用，模拟 A4 横向纸张，所见即所得 */
+function buildPrintPreviewHTML(){
+  var html=pdfWrapThead(buildExcelHTML());
+  var styles='';
+  html.replace(/<style[^>]*>([\s\S]*?)<\/style>/gi,function(all,s){styles+=s+'\n';return all;});
+  var mb=/<body[^>]*>([\s\S]*?)<\/body>/i.exec(html);
+  var body=mb?mb[1]:html;
+  return '<html><head><meta charset="utf-8">'+pdfPrintCSS()+'<style>'+styles+
+    'body{background:#e9ecef;margin:0;padding:16px}'+
+    '.sheet{width:277mm;min-height:190mm;background:#fff;margin:0 auto 16px;padding:10mm;'+
+    'box-shadow:0 2px 12px rgba(0,0,0,.18);box-sizing:border-box}'+
+    '</style></head><body><div class="sheet">'+body+'</div></body></html>';
+}
+function doPrintPDF(){
+  if(D.length===0){log('没有数据');return;}
+  var css=pdfPrintCSS();
+  var html=pdfWrapThead(buildExcelHTML()).replace('</head>',css+'</head>');
+  // 拆出样式与正文，注入主文档的打印壳（打印时才显示，不干扰插件界面）
+  var styles='';
+  html.replace(/<style[^>]*>([\s\S]*?)<\/style>/gi,function(all,s){styles+=s+'\n';return all;});
+  var mb=/<body[^>]*>([\s\S]*?)<\/body>/i.exec(html);
+  var body=mb?mb[1]:html;
+  var root=ensurePrintShell();
+  root.innerHTML='<style>'+styles+'</style>'+body;
+  // 打印后清空打印壳，避免残留；afterprint 是标准事件，另加兜底定时器
+  function cleanup(){if(root)root.innerHTML='';}
+  if(window.addEventListener)window.addEventListener('afterprint',cleanup,{once:true});
+  setTimeout(cleanup,10000);
+  window.print();
+  log('✅ 已调起打印预览，选「另存为 PDF」即可');
+}
+
+loadCfg();
+</script>
+</body>
+</html>
